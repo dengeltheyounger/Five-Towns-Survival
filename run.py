@@ -8,7 +8,7 @@
   python3 run.py prompt NAME FACTION         print what a group will see next turn
   python3 run.py daily NAME [--max-turns N]  play until usage runs out (or N seasons), log progress, rebuild viewer
   python3 run.py verify NAME                 check that no journal or log has been altered
-  python3 run.py viewer NAME                 rebuild runs/NAME/viewer.html
+  python3 run.py viewer NAME                 rebuild the viewer in runs/NAME/viewer/
   python3 run.py audit NAME                  list narrator handouts and towns trying their luck
   python3 run.py stats NAME                  numbers for checking the physics: deaths, thirst, sickness, waste, soil
   python3 run.py live NAME                   run forever with a live viewer at http://localhost:8765

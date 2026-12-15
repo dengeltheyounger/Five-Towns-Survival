@@ -2,6 +2,8 @@
 
 This is a research experiment. Five groups, each directed by one AI agent, wake with no memory in an unnamed land and build whatever society they can. No goals or values are given: the world's physics is the only teacher. A world often runs for days, so each session picks up a run that is already going. The README explains the rules of the world. These notes cover how to look after a run.
 
+In a fresh clone there is no run yet (`runs/` does not exist). To build and run one, follow "With an AI agent" in the README. The routine below applies once a world exists.
+
 If a `CLAUDE.local.md` exists, it holds the owner's private notes on the current world and their decisions. Read it too, and keep anything personal or machine-specific there, never here.
 
 ## Running a world

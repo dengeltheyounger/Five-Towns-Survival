@@ -4,7 +4,7 @@ A turn-based world. Five groups wake with no memory in an unnamed land, and each
 
 ## Quick start
 
-You need **Python 3.12 or newer** (standard library only, nothing to install) and, for real runs, **[Claude Code](https://claude.com/claude-code)** installed and logged in. The agents run through the `claude` command and use your own Claude subscription. No API key is involved.
+You need **Python 3.12 or newer** (standard library only, nothing to install) and, for real runs, **[Claude Code](https://claude.com/claude-code)** installed and logged in. The agents run through the `claude` command and use your own Claude subscription. No API key is involved. Another model can be used instead (see [Files](#files)).
 
 ```
 git clone https://github.com/dengeltheyounger/Five-Towns-Survival.git
@@ -16,7 +16,17 @@ python3 run.py viewer test               # build the viewer
 # open runs/test/viewer/index.html in a browser
 ```
 
-When the offline season works, play real seasons with `python3 run.py step test --turns 4`, or let it run with `python3 run.py live test` and watch at http://localhost:8765. Each season makes about seven model calls (five towns, the chance agent and the narrator), plus a few more when people from different towns meet, so a long run uses a good part of a subscription's allowance. Different seeds give different maps and starting groups. Every number in the world is in `sim/config.py`.
+When the offline season works, play real seasons with `python3 run.py step test --turns 4`, or let it run with `python3 run.py live test` and watch at http://localhost:8765. Each season makes about seven model calls (five towns, the chance agent and the narrator), plus a few more when people from different towns meet, so a long run uses a good part of a subscription's allowance. The seed determines the map, the starting groups and every roll of the dice in the engine. It does not determine what the models reply, so two runs from the same seed soon go different ways. Most of the world's numbers are in `sim/config.py`. A few, such as the chances of miscarriage and of dying of old age, are written into `sim/engine.py`.
+
+## With an AI agent
+
+You can point an AI coding agent at this repository and ask it to build and run a world. There is nothing to compile or install. The steps for the agent:
+
+1. Check `python3 --version` (3.12 or newer). For real runs, check `claude --version`. Without the `claude` command, only offline runs work, unless the agent connects another model in `sim/llm.py` (see [Files](#files)).
+2. `python3 run.py new NAME --seed N` creates a world, and `python3 run.py step NAME --offline` checks that the engine works.
+3. `python3 run.py step NAME --turns 1` plays one real season, to check that the model calls work.
+4. `live` never returns, so for a long run, start it detached: `setsid nohup python3 -u run.py live NAME --no-open >> runs/NAME/live.log 2>&1 < /dev/null &`. It serves the viewer at http://localhost:8765 (change it with `--port`). Its progress is in `runs/NAME/live.log`. If the log says it is waiting 30 minutes right away, read the error above it: usually a usage limit, but it can be a login problem.
+5. To stop it, find its process id with `ps -eo pid,cmd | grep "python3 -u run.py live" | grep -v grep`, then `kill -TERM -<pid>`. On macOS, which has no `setsid`, start it without `setsid` and stop it with `kill -TERM <pid>`.
 
 ## Running
 
@@ -66,7 +76,7 @@ Runs themselves are not in this repository. Everything under `runs/` stays on th
 
 ## Files
 
-- `sim/config.py`: all the numbers (map size, costs, food, models).
+- `sim/config.py`: most of the numbers (map size, costs, food, models).
 - `sim/prompts.py`: everything the models are told.
 - `runs/NAME/viewer/`: the built viewer.
 - `runs/NAME/chronicle/turn_XXXX.md`: the observer's view of each season: thoughts, orders, speech, rulings, events.
@@ -74,6 +84,8 @@ Runs themselves are not in this repository. Everything under `runs/` stays on th
 - `runs/NAME/history/`: a world snapshot at the start of every season.
 
 Agents run via `claude -p` in an empty `.agent_sandbox/` folder, with no tools and with our own system prompt. Claude Code always adds one line ("You are a Claude agent…") that can't be removed.
+
+The agents can be any model, Claude or not. `sim/llm.py` is the only file that calls one: to use another, replace its `call` function, which takes a system prompt, a prompt and a JSON schema, and returns a dict with the reply, matching the schema, under `output`, plus `usage`, `cost_usd` and `model` for the records. Our own runs used `claude-sonnet-5-5` through Claude Code 2.1.347.
 
 ## Live mode
 
@@ -88,7 +100,7 @@ It plays one season after another and rebuilds the viewer after each. When usage
 python3 run.py daily NAME              # plays until usage runs out, appends to runs/NAME/progress.md, rebuilds the viewer
 python3 run.py verify NAME             # confirms no journal was altered
 python3 run.py stats NAME              # deaths, thirst, sickness, waste and soil, season by season
-open runs/NAME/viewer/index.html       # the viewer (works straight from disk)
+# open runs/NAME/viewer/index.html in a browser (works straight from disk)
 ```
 
 ## Logs and integrity
