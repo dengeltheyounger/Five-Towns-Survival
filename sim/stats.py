@@ -92,7 +92,7 @@ def report(run_dir):
     out += ["", "## Land and water"]
     foul = sorted((s.get("foul") or {}).items(), key=lambda kv: -kv[1])
     out.append(f"Fouled water tiles: {len(foul)}; worst: " + (", ".join(f"[{k}] {v:g}" for k, v in foul[:5]) or "none")
-               + f" (people see it as foul from {C.FOUL_SHOWN_AT:g})")
+               + f" (people notice it, murky and smelling bad, from {C.FOUL_SHOWN_AT:g})")
     piles = sorted((s.get("waste") or {}).items(), key=lambda kv: -(kv[1]["fresh"] + kv[1]["rotted"]))
     town_tiles = {world.key(st["xy"]) for st in s["settlements"].values()}
     away = [(k, w) for k, w in piles if k not in town_tiles and w["fresh"] + w["rotted"] >= 1]

@@ -283,8 +283,8 @@ def add_waste(state, x, y, fresh=0.0, rotted=0.0, into_water=False):
     and goes into the water only when it is put there on purpose (into_water) or washes in. A lake can't be
     stood on, so anything left there goes into the water."""
     if is_open_water(state, x, y) and (into_water or not passable(state, x, y)):
-        foul = state.setdefault("foul", {})
-        foul[key((x, y))] = round(foul.get(key((x, y)), 0) + fresh + 0.5 * rotted, 2)
+        foul_in = state.setdefault("foul_in", {})   # carried through the water when the season's flow is worked out
+        foul_in[key((x, y))] = round(foul_in.get(key((x, y)), 0) + fresh + 0.5 * rotted, 2)
         return
     w = state.setdefault("waste", {}).setdefault(key((x, y)), {"fresh": 0.0, "rotted": 0.0})
     w["fresh"] = round(w["fresh"] + fresh, 2)
@@ -311,13 +311,13 @@ def sources_near(state, xy):
     return out
 
 
-def downstream(state):
-    """For each river or lake tile that drains to the sea, the next tile its water flows to."""
+def sea_distance(state):
+    """For each river or lake tile that drains to the sea, how many tiles its water travels to get there."""
     t = state["map"]["terrain"]
     flowing = {(x, y) for y in range(C.MAP_H) for x in range(C.MAP_W) if t[y][x] in ("river", "lake")}
     d = {}
     q = deque()
-    for c in flowing:
+    for c in sorted(flowing):
         if any(t[ny][nx] == "sea" for nx, ny in neighbors8(*c)):
             d[c] = 0
             q.append(c)
@@ -327,37 +327,71 @@ def downstream(state):
             if n in flowing and n not in d:
                 d[n] = d[c] + 1
                 q.append(n)
-    out = {}
-    for c, dc in d.items():
-        if dc == 0:
-            continue
-        nxt = sorted(n for n in neighbors8(*c) if d.get(n) == dc - 1)
-        out[c] = nxt[0]
-    return out
+    return d
+
+
+def _carried(state, d, foul, c):
+    """What reaches tile c from the water just above it: the mean of what each tile one step further from the
+    sea passes on (rivers pass WATER_CARRY of their foulness, lakes LAKE_CARRY)."""
+    ups = [u for u in neighbors8(*c) if d.get(u) == d[c] + 1]
+    if not ups:
+        return 0.0
+    return sum(foul.get(key(u), 0) * (C.LAKE_CARRY if terrain_at(state, *u) == "lake" else C.WATER_CARRY)
+               for u in ups) / len(ups)
 
 
 def flow(state):
-    """Foulness moves down rivers, settles in lakes and fades in marshes."""
-    foul = state.setdefault("foul", {})
-    down = downstream(state)
+    """This season's foulness in every water tile. A river holds only what went into it this season: it is
+    carried down the whole river at once, mixed across the river's width, and fades a little with each tile.
+    Lakes keep part of theirs, settle part and pass a little on; marshes clear theirs."""
+    old = state.setdefault("foul", {})
+    inp = state.setdefault("foul_in", {})
+    d = sea_distance(state)
     new = {}
-    for k, v in foul.items():
-        if v < 0.01:
-            continue
-        x, y = map(int, k.split(","))
-        tn = terrain_at(state, x, y)
-        nxt = down.get((x, y))
-        if tn == "river" and nxt:
-            new[key(nxt)] = new.get(key(nxt), 0) + v * C.WATER_CARRY
-        elif tn == "lake":
-            keep = 1 - C.STILL_FADE - (C.LAKE_CARRY if nxt else 0)
-            new[k] = new.get(k, 0) + v * keep
-            if nxt:
-                new[key(nxt)] = new.get(key(nxt), 0) + v * C.LAKE_CARRY
-        elif tn in OPEN_WATER:
-            new[k] = new.get(k, 0) + v * (1 - C.STILL_FADE)
-        # land (a river turned to land by the narrator): the foulness is gone
+    for lvl in sorted(set(d.values()), reverse=True):
+        tiles = sorted(c for c, v in d.items() if v == lvl)
+        for c in tiles:
+            v = inp.get(key(c), 0) + _carried(state, d, new, c)
+            if terrain_at(state, *c) == "lake":
+                v += old.get(key(c), 0) * (1 - C.STILL_FADE - (C.LAKE_CARRY if lvl else 0))
+            new[key(c)] = max(0.0, v)
+        # river tiles side by side at the same distance from the sea are one stream: they share their water
+        rivers = {c for c in tiles if terrain_at(state, *c) == "river"}
+        while rivers:
+            group, todo = set(), [rivers.pop()]
+            while todo:
+                c = todo.pop()
+                group.add(c)
+                for n in neighbors8(*c):
+                    if n in rivers:
+                        rivers.discard(n)
+                        todo.append(n)
+            mean = sum(new[key(c)] for c in group) / len(group)
+            for c in group:
+                new[key(c)] = mean
+    t = state["map"]["terrain"]
+    for y in range(C.MAP_H):   # water that does not drain to the sea (marshes, cut-off pools) keeps and clears its own
+        for x in range(C.MAP_W):
+            if t[y][x] in OPEN_WATER and (x, y) not in d:
+                k = key((x, y))
+                new[k] = max(0.0, old.get(k, 0) * (1 - C.STILL_FADE) + inp.get(k, 0))
     state["foul"] = {k: round(v, 2) for k, v in new.items() if v >= 0.01}
+    state["foul_in"] = {}
+
+
+def foul_inputs_from(state):
+    """For a world saved before foulness was carried down the whole river at once: estimate what entered each
+    river tile, so the first season under the new rule starts near where the old one left off."""
+    foul = state.get("foul") or {}
+    d = sea_distance(state)
+    out = {}
+    for k, v in foul.items():
+        c = tuple(map(int, k.split(",")))
+        if terrain_at(state, *c) == "river":
+            came = _carried(state, d, foul, c) if c in d else 0.0
+            if v - came >= 0.01:
+                out[k] = round(v - came, 2)
+    return out
 
 
 def rot_waste(state, season):
@@ -427,8 +461,8 @@ def describe_tile(state, x, y):
         parts.append("soil: rich")
     if has_spring(state, x, y):
         parts.append("a spring")
-    if is_open_water(state, x, y):
-        parts.append("water: " + ("foul" if foul_at(state, x, y) >= C.FOUL_SHOWN_AT else "clear"))
+    if is_open_water(state, x, y) and foul_at(state, x, y) >= C.FOUL_SHOWN_AT:   # below that it looks like any water
+        parts.append("water: murky, smells bad")
     w = waste_at(state, x, y)
     if w["fresh"] + w["rotted"] >= 0.5:
         parts.append(f"waste: {w['fresh']:g} fresh, {w['rotted']:g} rotted")

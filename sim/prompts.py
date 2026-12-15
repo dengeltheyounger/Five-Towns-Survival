@@ -377,7 +377,7 @@ Apply consequences with these effects. Anything without a matching effect can be
 - {"type":"soil","x":int,"y":int,"delta":number}  (soil strength of a tile, 1.0 is full; floods may renew it, misuse may spoil it)
 - {"type":"spring","x":int,"y":int,"flowing":bool}  (a spring starts or stops flowing)
 - {"type":"waste","x":int,"y":int,"delta":number,"rotted":bool}  (waste on the ground there; fresh unless rotted)
-- {"type":"foul","x":int,"y":int,"delta":number}  (how fouled the water of a river, lake or marsh tile is)
+- {"type":"foul","x":int,"y":int,"delta":number}  (fouling that enters the water of a river, lake or marsh tile; the world carries it downstream)
 - {"type":"feature","id":optional existing id,"name":text,"x":int,"y":int,"note":text}  (record or update a lasting thing)
 - {"type":"remove_feature","id":id}
 

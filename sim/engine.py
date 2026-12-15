@@ -234,6 +234,8 @@ def normalize(state):
         p.setdefault("animals", {})
     state.setdefault("waste", {})
     state.setdefault("foul", {})
+    if "foul_in" not in state:   # saved before foulness was carried down the whole river in one season
+        state["foul_in"] = world.foul_inputs_from(state)
     state["map"].setdefault("springs", [])
     for f in state["factions"].values():
         f.setdefault("names_for", {})
@@ -1230,8 +1232,8 @@ def apply_effects(state, t, effects, source):
                     w[pool] = round(max(0.0, w[pool] + d), 2)
                     state["waste"][world.key((x, y))] = w
             elif kind == "foul":
-                k = world.key((int(e["x"]), int(e["y"])))
-                state.setdefault("foul", {})[k] = round(max(0.0, state["foul"].get(k, 0) + float(e.get("delta", 0))), 2)
+                k = world.key((int(e["x"]), int(e["y"])))   # enters the water there; the season's flow carries it on
+                state.setdefault("foul_in", {})[k] = round(state["foul_in"].get(k, 0) + float(e.get("delta", 0)), 2)
             elif kind == "remove_feature":
                 state.setdefault("features", {}).pop(e.get("id"), None)
             elif kind == "join" and q and q["alive"]:
@@ -1375,6 +1377,9 @@ def upkeep(state, t):
 
     # drinking: at any water within a tile of where a person was this season, else from stores, else what they carry.
     # In a freezing winter, open water and all held water is ice: thawing it takes wood.
+    # First, the water itself: whatever went into it this season or washed in at the end of the last is carried
+    # down the rivers now, so everyone below drinks it this season.
+    world.flow(state)
     freezing = season == "winter" and state["weather"]["quality"] in C.FREEZING_WEATHER
     thirsty, drank_foul = set(), {}
 
@@ -1768,7 +1773,8 @@ def upkeep(state, t):
         if not s.get("abandoned") and not alive_people(state, s["faction"]):
             s["abandoned"] = True
 
-    # waste: people and animals leave it where they are; it rots, feeds the soil, washes into water and flows downstream
+    # waste: people and animals leave it where they are; it rots, feeds the soil and washes into water,
+    # which carries it downstream next season
     for p in alive_people(state):
         amt = (C.WASTE_BABY if is_baby(p) else C.WASTE_CHILD if p["age"] < C.CHILD_FOOD_AGE else C.WASTE_ADULT)
         world.add_waste(state, *p["xy"], fresh=amt + C.WASTE_ANIMAL * led(p))
@@ -1776,7 +1782,6 @@ def upkeep(state, t):
         n = sum((s.get("herds") or {}).values())
         if n and not s.get("abandoned"):
             world.add_waste(state, *s["xy"], fresh=C.WASTE_ANIMAL * n)
-    world.flow(state)
     world.rot_waste(state, season)
 
     # a crowded settlement wears down the ground it stands on
