@@ -16,14 +16,16 @@ TERRAIN_BASE = {
     "sea":       {"char": "w", "pass": False, "fert": 0.0, "food": 0, "wood": 0,  "stone": 0,  "fish": 0, "game": 0},
 }
 # what tiles can hold now: wild food, fish and game scaled down by C.LAND_CAP_SCALE (2026-12-14)
-TERRAIN = {t: {k: (round(v * C.LAND_CAP_SCALE[k], 2) if k in C.LAND_CAP_SCALE else v) for k, v in props.items()}
+TERRAIN = {t: dict({k: (round(v * C.LAND_CAP_SCALE[k], 2) if k in C.LAND_CAP_SCALE else v) for k, v in props.items()},
+                   grass=C.GRASS_CAP.get(t, 0), predators=C.PREDATOR_CAP.get(t, 0))
            for t, props in TERRAIN_BASE.items()}
 # peak regrowth per season (as a share of the tile's capacity), reached when the tile is half full.
 # Regrowth follows what is left: a full tile has no room to grow, a stripped one has almost nothing to grow from.
-REGEN = {"food": 0.35, "wood": 0.15, "stone": 0.0, "fish": 0.4, "game": 0.25}
-SPREAD = {"food": 0.03, "wood": 0.01, "fish": 0.06, "game": 0.08}   # seeding/wandering in from healthy neighbours
+REGEN = {"food": 0.35, "wood": 0.15, "stone": 0.0, "fish": 0.4, "game": 0.25, "predators": C.PREDATOR_REGEN}
+SPREAD = {"food": 0.03, "wood": 0.01, "fish": 0.06, "game": 0.08, "predators": 0.1}   # seeding/wandering in from healthy neighbours
+REGROW_FLOOR = 0.01   # of capacity a season, even from nothing (2026-12-14: everything can come back in time)
 BARE_TO_GRASSLAND = 4         # seasons a forest stays stripped of wood before it is open ground
-RESOURCE_KEYS = ("food", "wood", "stone", "fish", "game")
+RESOURCE_KEYS = ("food", "wood", "stone", "fish", "game", "grass", "predators")   # grass grows by grow_grass
 
 WEATHER = {
     # quality: (multiplier, text per season)
@@ -222,7 +224,7 @@ def regen(state, slow=None):
             for k in REGEN:
                 res[y][x].setdefault(k, props.get(k, 0))
                 cap = props.get(k, 0)
-                frac[(x, y, k)] = res[y][x][k] / cap if cap else 0.0
+                frac[(x, y, k)] = max(0.0, res[y][x][k] / cap) if cap else 0.0
     for y in range(C.MAP_H):
         for x in range(C.MAP_W):
             props = TERRAIN[t[y][x]]
@@ -232,23 +234,73 @@ def regen(state, slow=None):
                 if cap <= 0:
                     continue
                 f = frac[(x, y, k)]
+                if k == "predators":   # they follow their prey: where game is scarce, fewer of them can live
+                    game_f = frac.get((x, y, "game"), 1.0) if props.get("game", 0) else 1.0
+                    room = cap * (0.3 + 0.7 * game_f)
+                    if r[k] > room:
+                        r[k] = round(max(0.0, r[k] - (r[k] - room) * 0.3), 2)
+                        continue
+                    cap = room
+                    f = r[k] / cap if cap else 1.0
                 grow = cap * rate * 4 * f * (1 - f) if f < 1 else 0.0
+                if f < 1:   # a little always seeds or wanders in from further off, so stripped land comes back in time
+                    grow += cap * REGROW_FLOOR
                 nb = [frac[(nx, ny, k)] for nx, ny in neighbors8(x, y) if TERRAIN[t[ny][nx]].get(k, 0) > 0]
                 if nb and f < 1:
                     grow += cap * SPREAD.get(k, 0) * (sum(nb) / len(nb))
                 grow *= slow.get((x, y), 1.0)
-                r[k] = round(min(cap, r[k] + grow), 2)
+                r[k] = round(max(0.0, min(cap, r[k] + grow)), 2)
             # a forest stripped bare for long enough becomes open ground
             key = f"{x},{y}"
             if t[y][x] == "forest" and r["wood"] < 0.5:
                 bare[key] = bare.get(key, 0) + 1
                 if bare[key] >= BARE_TO_GRASSLAND:
                     t[y][x] = "plains"
+                    state["map"].setdefault("cleared", {})[key] = 0
                     r["wood"] = min(r["wood"], TERRAIN["plains"]["wood"])
                     r["game"] = min(r.get("game", 0), TERRAIN["plains"]["game"])
+                    r["predators"] = min(r.get("predators", 0), TERRAIN["plains"]["predators"])
                     del bare[key]
             elif key in bare:
                 del bare[key]
+    # cleared forest left unworked grows back into forest; a field or a settlement on it keeps it open
+    cleared = state["map"].setdefault("cleared", {})
+    homes = {f"{s['xy'][0]},{s['xy'][1]}" for s in state["settlements"].values() if not s.get("abandoned")}
+    for key in list(cleared):
+        x, y = map(int, key.split(","))
+        if t[y][x] != "plains":
+            del cleared[key]
+        elif key in state.get("fields", {}) or key in homes:
+            cleared[key] = 0
+        else:
+            cleared[key] += 1
+            if cleared[key] >= C.FOREST_RETURN:
+                t[y][x] = "forest"
+                del cleared[key]
+
+
+def grow_grass(state, season, weather_mult, slow=None):
+    """Grass grows most in spring, less in summer and autumn, not at all in winter, when part of what stands
+    withers. Grass cropped short regrows slowly; rich soil grows more, worn soil less."""
+    slow = slow or {}
+    t, res = state["map"]["terrain"], state["map"]["res"]
+    rate = C.GRASS_GROW[season] * weather_mult
+    for y in range(C.MAP_H):
+        for x in range(C.MAP_W):
+            cap = TERRAIN[t[y][x]].get("grass", 0)
+            r = res[y][x]
+            if cap <= 0:
+                r["grass"] = 0.0
+                continue
+            g = min(cap, max(0.0, r.get("grass", cap)))
+            if season == "winter":
+                g *= 1 - C.GRASS_WINTER_WEATHERING
+            else:
+                f = g / cap
+                leaf = min(1.0, C.GRASS_SHORT_GROW + (1 - C.GRASS_SHORT_GROW) * f / C.GRASS_SHORT)
+                grow = cap * rate * (1 - f) * leaf * min(1.5, soil(state, x, y)) + (cap * REGROW_FLOOR if f < 1 else 0)
+                g += grow * slow.get((x, y), 1.0)
+            r["grass"] = round(min(cap, g), 2)
 
 
 # ------------------------------------------------------------------ water ---
@@ -459,10 +511,11 @@ def describe_tile(state, x, y):
     props = TERRAIN[tn]
     r = state["map"]["res"][y][x]
     parts = []
-    for k, label in (("food", "wild food"), ("wood", "wood"), ("stone", "stone"), ("fish", "fish"), ("game", "game")):
+    for k, label in (("food", "wild food"), ("grass", "grass"), ("wood", "wood"), ("stone", "stone"),
+                     ("fish", "fish"), ("game", "game")):
         a = abundance(r.get(k, 0), props.get(k, 0))
-        if a and TERRAIN_BASE[tn].get(k, 0) >= 2:   # judged on the old caps, so what is shown stays the same
-            parts.append(f"{label}: {a}")
+        if a and (props.get(k, 0) >= 3 if k == "grass" else TERRAIN_BASE[tn].get(k, 0) >= 2):   # judged on the old caps, so what is shown stays the same
+            parts.append(f"{label}: {a}" + (f" ({', '.join(C.WILD_GAME[tn])})" if k == "game" and tn in C.WILD_GAME else ""))
     sl = soil(state, x, y)
     if sl < 0.95:
         parts.append("soil: " + ("tired" if sl > 0.7 else "worn" if sl > 0.45 else "exhausted"))

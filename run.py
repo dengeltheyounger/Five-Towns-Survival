@@ -9,6 +9,7 @@
   python3 run.py daily NAME [--max-turns N]  play until usage runs out (or N seasons), log progress, rebuild viewer
   python3 run.py verify NAME                 check that no journal or log has been altered
   python3 run.py viewer NAME                 rebuild the viewer in runs/NAME/viewer/
+  python3 run.py viewer NAME --out DIR --recent N --logs M   a smaller copy to publish (last N seasons, M logs)
   python3 run.py audit NAME                  list narrator handouts and towns trying their luck
   python3 run.py stats NAME                  numbers for checking the physics: deaths, thirst, sickness, waste, soil
   python3 run.py live NAME                   run forever with a live viewer at http://localhost:8765
@@ -246,7 +247,7 @@ def cmd_stats(a):
 
 
 def cmd_viewer(a):
-    print(viewer.build(run_dir(a.name)))
+    print(viewer.build(run_dir(a.name), out=a.out, recent=a.recent, recent_logs=a.logs))
 
 
 def status_line(state, rec=None):
@@ -290,6 +291,9 @@ def main():
     dl.add_argument("--offline", action="store_true")
     v = sub.add_parser("verify"); v.add_argument("name")
     vw = sub.add_parser("viewer"); vw.add_argument("name")
+    vw.add_argument("--out", help="write the viewer here instead of runs/NAME/viewer/")
+    vw.add_argument("--recent", type=int, help="a smaller copy for publishing: the map for only the last N seasons")
+    vw.add_argument("--logs", type=int, help="with --recent: season logs for only the last M seasons (default N)")
     au = sub.add_parser("audit"); au.add_argument("name")
     sa = sub.add_parser("stats"); sa.add_argument("name")
     lv = sub.add_parser("live"); lv.add_argument("name"); lv.add_argument("--port", type=int, default=8765)

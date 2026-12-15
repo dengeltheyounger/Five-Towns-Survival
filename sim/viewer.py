@@ -1,5 +1,7 @@
 """Builds runs/NAME/viewer/ : index.html (fixed page) + data.js (the run's data).
-Loading data through a <script src> works both from disk (file://) and when published."""
+Loading data through a <script src> works both from disk (file://) and when published.
+build(run_dir, out, recent=N, recent_logs=M) writes a smaller copy for publishing: the map for the last N seasons,
+the season logs for the last M, and all people, writings and the population chart."""
 import glob
 import json
 import os
@@ -50,7 +52,7 @@ def _season_log(rec):
     }
 
 
-def build(run_dir):
+def build(run_dir, out=None, recent=None, recent_logs=None):
     with open(os.path.join(run_dir, "state.json")) as fh:
         state = json.load(fh)
     frames = []
@@ -74,10 +76,24 @@ def build(run_dir):
         "objects": list(state["objects"].values()),
         "population": [h["population"] for h in state["history"]],
     }
-    out = os.path.join(run_dir, "viewer")
+    if recent is not None:
+        full_frames, full_logs = data["frames"], data["logs"]
+        first = max(0, len(full_frames) - 1 - recent)
+        keep_logs = len(full_logs) - (recent if recent_logs is None else recent_logs)
+        data["start_population"] = {}
+        for p in full_frames[0]["people"]:
+            data["start_population"][p[2]] = data["start_population"].get(p[2], 0) + 1
+        data["first"], data["played"] = first, len(full_logs)
+        data["frames"] = full_frames[first:]
+        # logs[k] is the season that led to frames[k]; older ones are left out of this copy
+        data["logs"] = [full_logs[j] if 0 <= j < len(full_logs) and j >= keep_logs else None
+                        for j in range(first - 1, first - 1 + len(data["frames"]))]
+    out = out or os.path.join(run_dir, "viewer")
     os.makedirs(out, exist_ok=True)
     blob = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    for fname, text in (("data.js", "window.WORLD=" + blob + ";\n"), ("data.json", blob)):
+    files = (("data.js", "window.WORLD=" + blob + ";\n"),) if recent is not None else \
+        (("data.js", "window.WORLD=" + blob + ";\n"), ("data.json", blob))
+    for fname, text in files:
         tmp = os.path.join(out, fname + ".tmp")
         with open(tmp, "w") as fh:
             fh.write(text)

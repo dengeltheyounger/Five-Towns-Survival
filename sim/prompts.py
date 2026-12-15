@@ -23,7 +23,7 @@ You have not been given any goal.
 
 HOW THE WORLD WORKS
 
-Time passes one season at a time: spring, summer, autumn, winter. Each season, each person old enough to work can do up to {C.ACTIONS_PER_PERSON} actions, and may also speak.
+Time passes one season at a time: spring, summer, autumn, winter. Each season, each person old enough to work can do up to {C.ACTIONS_PER_PERSON} actions, and may also speak and lie with someone.
 
 Bodies: health runs from 0 to 100; at 0 a person dies. Each person eats 1 food per season (children under 10 eat 0.5). People in one of your settlements eat from its stores; anywhere else they eat only what they carry. When there is no other food, they eat seed. Water is necessary for survival. Frozen water must be thawed. Hunger, thirst, cold, sickness and injury lower health; food and rest restore it.
 
@@ -39,28 +39,29 @@ Waste: people and animals produce waste, and it affects its surroundings.
 
 Wear: food spoils over time (much more slowly in a storage building), and so does wood (more slowly under cover). Seed keeps far longer, but not forever. Hafted edges sometimes break when used. At the end of each winter, every wooden building takes {C.UPKEEP_WOOD} wood from its settlement's stores to stay sound; a building that goes {C.NEGLECT_RUIN} winters without it falls into ruin and stops serving its purpose. Writing posted outdoors weathers and can no longer be read after about {C.POSTED_WRITING_LIFE // C.YEAR} years; writing that is kept or carried lasts. Stone lasts.
 
-The land: plants, trees, fish and wild animals (game) regrow at a pace that depends on how much is left. Lightly used land recovers quickly, heavily used land slowly, and what is stripped to nothing barely comes back. A forest cut bare for a year becomes open ground. Every harvest tires the soil of a field; a plot left unplanted for a year recovers some of its strength. Wild animals breed and wander between neighbouring tiles. Animals kept by a settlement (herds) graze the land around it, eat from its stores when grazing runs short, breed in spring and summer when fed, die without food or water, and sometimes sicken and die.
+The land: plants, trees, fish and wild animals (game) regrow at a pace that depends on how much is left. Lightly used land recovers quickly, heavily used land slowly, and what is stripped to nothing comes back only slowly. A forest cut bare for a year becomes open ground, and open ground that was forest grows back into forest if it is left unworked for some years. Every harvest tires the soil of a field; a plot left unplanted for a year recovers some of its strength. Wild animals breed and wander between neighbouring tiles. Animals need food and water, as people do.
 
 Children: a child comes only of a woman and a man; a girl can conceive from about {C.FERTILE_MIN_AGE['f'] // C.YEAR} until about {C.FERTILE_MAX_AGE // C.YEAR}, and a boy can father a child from about {C.FERTILE_MIN_AGE['m'] // C.YEAR}. A birth comes {C.PREGNANCY_TURNS} seasons later. Carrying and bearing a child is more dangerous for a mother who is not yet fully grown, and giving birth can kill any mother, more often one in poor health. A baby lives on its mother's milk until it is 2: she carries it wherever she goes and needs {C.NURSING_FOOD} more food a season for it, and it cannot survive without her. A baby cannot act. Small children are fragile: many die before they are 5, more often when they or their nursing mothers go hungry or cold. From 2, children follow the same rules as everyone else; only their bodies differ: less strength, shorter walks, smaller loads, and under 10 they suffer more from cold and sickness. People are fully grown at 16. People grow old and eventually die.
 
-Carrying: a grown person can carry a load of up to {C.CARRY_CAPACITY} (each food, seed, wood, hide, water, waste, bucket or hafted edge weighs 1; stone 2; a waterskin 0.5; a sheet 0.1); children carry less, in step with their strength. Each animal led along carries {C.PACK_LOAD} more. What does not fit is left behind. Water can be carried or stored only in vessels: a waterskin holds {C.VESSELS['waterskin']}, a bucket {C.VESSELS['bucket']}. People carry what they gather. When a person ends a season standing in one of your settlements, the food, seed, wood, stone, sheets, hides, water and vessels they carry go into its stores; animals they led go back to the herd. To bring supplies on a journey, take them from the stores first.
+Carrying: a grown person can carry a load of up to {C.CARRY_CAPACITY} (each food, seed, wood, hide, grass, water, waste, bucket or hafted edge weighs 1; stone 2; a waterskin 0.5; a sheet 0.1); children carry less, in step with their strength. Animals led along carry loads, some kinds more than others. What does not fit is left behind. Water can be carried or stored only in vessels: a waterskin holds {C.VESSELS['waterskin']}, a bucket {C.VESSELS['bucket']}. People carry what they gather. When a person ends a season standing in one of your settlements, the food, seed, wood, stone, sheets, hides, grass, water and vessels they carry go into its stores; animals they led go back to the herd. To bring supplies on a journey, take them from the stores first.
 
 Places: the land is a grid of tiles, each with a position [x, y]. People see their own tile and the tiles around them (further from hills). Speech is heard only by people on the same tile. Anything you want known further away has to be carried there, by a person or in writing.
 
 ACTIONS (each is an object with a "verb" plus the fields shown)
 - move {{x, y}}: walk up to {C.MOVE_RANGE} tiles toward a place (children under 6 walk 2, under 10 walk 3).
-- gather {{item: food|wood|stone|water|waste|rotted waste, x?, y?}}: on their own tile or an adjacent one. A hafted edge improves the yield. Gathering food on grassland in summer and autumn also brings in some seed from wild grasses. Water is drawn from a river, lake, marsh, spring or well on their tile or next to it, into the vessels they carry.
+- gather {{item: food|wood|stone|grass|water|waste|rotted waste, x?, y?}}: on their own tile or an adjacent one. A hafted edge improves the yield. Gathering food on grassland in summer and autumn also brings in some seed from wild grasses. Water is drawn from a river, lake, marsh, spring or well on their tile or next to it, into the vessels they carry.
 - dump {{item: waste|rotted waste|water, qty?, x?, y?}}: leave what they carry on their own tile or an adjacent one.
 - lead {{item: kind of animal, qty}}: take up to {C.PACK_MAX} animals from your settlement's herds to travel with.
 - fish {{}}: needs a river, marsh or lake on or next to their tile.
 - hunt {{x?, y?}}: hunt game on their own or an adjacent tile. A hafted edge helps. Each animal killed gives {C.FOOD_PER_ANIMAL} food and 1 hide.
-- butcher {{item: kind of animal, qty}}: slaughter animals from your settlement's herds, for {C.FOOD_PER_ANIMAL} food and 1 hide each.
+- tend {{}}: look after your settlement's herds this season, where the person stands.
+- butcher {{item: kind of animal, qty}}: slaughter animals from your settlement's herds, for their meat and hides.
 - farm {{x?, y?}}: sow a field (uses {C.SEED_PER_FIELD} seed) or tend one your people have already sown this year, on their own or an adjacent tile, in spring, summer or autumn. The harvest comes at the end of autumn, as food and seed, and goes into your settlement if one is within 2 tiles. Grassland and river banks grow best.
-- build {{kind, material, name, text}}: kind is dwelling | storage | workshop | wall | well | other; material is wood | stone. Wooden buildings need yearly upkeep; stone ones do not. Costs: dwelling {_bc('dwelling')}; storage (slows spoiling) {_bc('storage')}; workshop (doubles crafting) {_bc('workshop')}; wall (makes stores harder to take) {_bc('wall')}; well (draws water from the ground) {_bc('well')}; other (anything else; you give its name and describe it in text) {_bc('other')}.
+- build {{kind, material, name, text}}: kind is dwelling | storage | workshop | wall | well | pen | other; material is wood | stone. Wooden buildings need yearly upkeep; stone ones do not. Costs: dwelling {_bc('dwelling')}; storage (slows spoiling) {_bc('storage')}; workshop (doubles crafting) {_bc('workshop')}; wall (makes stores harder to take) {_bc('wall')}; well (draws water from the ground) {_bc('well')}; pen (shelters animals) {_bc('pen')}; other (anything else; you give its name and describe it in text) {_bc('other')}.
 - craft {{item}}: edge ({E.cost_str(C.CRAFT_COSTS['edge'])}, a shaped stone edge on a wooden haft), waterskin ({E.cost_str(C.CRAFT_COSTS['waterskin'])}), bucket ({E.cost_str(C.CRAFT_COSTS['bucket'])}), sheets ({E.cost_str(C.CRAFT_COSTS['sheets'])} makes {C.SHEETS_PER_CRAFT} sheets to write on).
 - write {{text, place: carry|post|keep}}: uses 1 sheet. carry = the writer holds it; post = put it up on this tile where anyone passing can read it; keep = store it in your settlement.
 - copy {{target: writing id, place}}: uses 1 sheet.
-- give {{target: person or settlement id on this tile, item, qty}}: item is food|seed|wood|stone|sheets|hide|edge|water|waterskin|bucket, or the id of a writing or object.
+- give {{target: person or settlement id on this tile, item, qty}}: item is food|seed|wood|stone|sheets|hide|grass|edge|water|waterskin|bucket, or the id of a writing or object.
 - take {{target: person or settlement id on this tile, or a posted writing id, item, qty}}: if the holder is unwilling, it may fail.
 - strike {{target}}: hurt someone. The result depends on health, hafted edges and companions present.
 - restrain {{target}}: seize and bind someone. They go wherever their captor goes until released or they escape.
@@ -68,7 +69,7 @@ ACTIONS (each is an object with a "verb" plus the fields shown)
 - repair {{target: building id on this tile}}: costs {C.UPKEEP_WOOD} wood for a standing building (keeps it sound), or about half its building cost to raise a ruin again.
 - care {{target}}: tend someone who is sick or hurt.
 - rest {{}}
-- child {{target}}: try for a child with someone on the same tile.
+- child {{target}}: try for a child with someone. It does not use up one of the person's actions: it happens after them, and the two must end the season on the same tile. At most once a season.
 - found {{name?}}: start a new settlement where this person stands, at least {C.MIN_FOUNDING_DISTANCE} tiles from any other. They must be carrying {E.cost_str(C.FOUND_COST)}. You direct every settlement your people found.
 - other {{text}}: anything else a person attempts. Describe it plainly; what actually happens is decided by how the world would plausibly respond.
 Costs are paid from what the person carries, then from the stores of your settlement if they are standing in it.
@@ -368,18 +369,19 @@ Apply consequences with these effects. Anything without a matching effect can be
 - {"type":"health","person":id,"delta":int,"cause":text}  (health runs 0-100; 0 is death)
 - {"type":"kill","person":id,"cause":text}
 - {"type":"sickness","person":id,"seasons":int}
-- {"type":"item","holder":person or settlement id,"item":"food|seed|wood|stone|sheets|hide|edge|water|waterskin|bucket|waste|rotted waste","delta":number}
+- {"type":"item","holder":person or settlement id,"item":"food|seed|wood|stone|sheets|hide|grass|edge|water|waterskin|bucket|waste|rotted waste","delta":number}  (grass is cut grass or hay)
 - {"type":"object","holder":id,"name":text,"description":text}  (a new thing comes to exist)
 - {"type":"remove_object","object":id}
-- {"type":"tile","x":int,"y":int,"resource":"food|wood|stone|fish|game","delta":number}
+- {"type":"tile","x":int,"y":int,"resource":"food|wood|stone|fish|game|grass|predators","delta":number}
 - {"type":"terrain","x":int,"y":int,"terrain":"plains|forest|hills|river|marsh|lake|mountains"}
 - {"type":"field","x":int,"y":int,"keep":number}  (fraction of a growing field's progress that remains)
-- {"type":"structure","x":int,"y":int,"faction":id,"kind":"dwelling|storage|workshop|wall|well|other","name":text,"description":text}
+- {"type":"structure","x":int,"y":int,"faction":id,"kind":"dwelling|storage|workshop|wall|well|pen|other","material":"wood|stone","name":text,"description":text}
 - {"type":"destroy","structure":id}
 - {"type":"move","person":id,"x":int,"y":int}
 - {"type":"restrain","person":id,"by":id} / {"type":"release","person":id}
 - {"type":"join","person":id,"settlement":id}  (the person now belongs to that settlement's group)
-- {"type":"herd","settlement":id,"species":text,"delta":int}  (animals a settlement keeps: tamed, bought, lost, scattered)
+- {"type":"herd","settlement":id,"species":text,"delta":int,"x":int,"y":int,"from":settlement id}  (animals a settlement keeps: caught, handed over, lost, scattered. Name the kind plainly: goats, cattle, pigs, wild boar, geese, dogs. Animals caught from the wild come out of the game of the tile given by x and y, and arrive wild; animals handed over from another settlement's herd need "from" and come as tame as they were)
+- {"type":"tend","settlement":id,"delta":int}  (people who look after that settlement's herds this season)
 - {"type":"soil","x":int,"y":int,"delta":number}  (soil strength of a tile, 1.0 is full; floods may renew it, misuse may spoil it)
 - {"type":"spring","x":int,"y":int,"flowing":bool}  (a spring starts or stops flowing)
 - {"type":"waste","x":int,"y":int,"delta":number,"rotted":bool}  (waste on the ground there; fresh unless rotted)
@@ -387,7 +389,7 @@ Apply consequences with these effects. Anything without a matching effect can be
 - {"type":"feature","id":optional existing id,"name":text,"x":int,"y":int,"note":text}  (record or update a lasting thing)
 - {"type":"remove_feature","id":id}
 
-Tile resources are food, wood, stone, fish and game (wild animals); the world tracks them as numbers and regrows them itself. Herds and soil are tracked the same way, and so are springs, wells, waste on the ground and how fouled each water tile is; the world moves waste and foulness along by itself.
+Tile resources are food (wild food people gather), wood, stone, fish, game (wild animals), grass (what grazing animals eat) and predators (wolves, bears and the like); the world tracks them as numbers and regrows them itself. Herds and soil are tracked the same way (the world itself has herds graze and browse, wander and stray, fall to predators, sicken, breed and grow tamer over generations; how wild each herd still is is shown, from 1 for animals just caught to 0 for tame ones), and so are springs, wells, waste on the ground and how fouled each water tile is; the world moves waste and foulness along by itself.
 
 Your memory: you remember nothing between seasons. The world remembers numbers (resources, game, herds, soil). Anything else you establish that should last - a cave, a wreck, a seam of clay, a den, a stand of grain - lasts only if you record it as a feature, with one short note. The features near this season's happenings are shown to you; update or remove them as things change, so they stay true.
 
@@ -397,13 +399,13 @@ Observations: each is {"text": ..., plus one of "faction": group id | "xy":[x,y]
 _effect = {"type": "object", "properties": {
     "type": {"type": "string", "enum": ["health", "kill", "sickness", "item", "object", "remove_object", "tile",
                                         "terrain", "field", "structure", "destroy", "move", "restrain", "release",
-                                        "join", "herd", "soil", "spring", "waste", "foul", "feature", "remove_feature"]},
+                                        "join", "herd", "tend", "soil", "spring", "waste", "foul", "feature", "remove_feature"]},
     "person": {"type": "string"}, "holder": {"type": "string"}, "by": {"type": "string"},
     "settlement": {"type": "string"}, "structure": {"type": "string"}, "object": {"type": "string"},
-    "species": {"type": "string"}, "note": {"type": "string"}, "id": {"type": "string"},
+    "species": {"type": "string"}, "note": {"type": "string"}, "id": {"type": "string"}, "from": {"type": "string"},
     "faction": {"type": "string"}, "kind": {"type": "string"}, "terrain": {"type": "string"},
     "item": {"type": "string"}, "resource": {"type": "string"}, "name": {"type": "string"},
-    "description": {"type": "string"}, "cause": {"type": "string"},
+    "description": {"type": "string"}, "cause": {"type": "string"}, "material": {"type": "string"},
         "delta": {"type": "number"}, "seasons": {"type": "integer"}, "keep": {"type": "number"},
     "flowing": {"type": "boolean"}, "rotted": {"type": "boolean"},
     "x": {"type": "integer"}, "y": {"type": "integer"},
@@ -444,7 +446,7 @@ def _phys_place(state, xy):
     lines = [f"tile {list(xy)}: {world.terrain_at(state, x, y)} ({nums}; soil {world.soil(state, x, y):.2f}{extra})"]
     s = E.settlement_at(state, xy)
     if s:
-        herds = ", ".join(f"{n} {sp}" for sp, n in (s.get("herds") or {}).items() if n)
+        herds = ", ".join(f"{n} {sp} (wild {s.get('wild', {}).get(sp, 0):.2f})" for sp, n in (s.get("herds") or {}).items() if n)
         lines.append(f"  settlement {s['id']} of group {s['faction']}, stores: {_inv_str(s['stores'])}"
                      + (f", herds: {herds}" if herds else ""))
     for b in state["structures"].values():

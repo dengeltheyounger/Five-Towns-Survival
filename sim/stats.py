@@ -10,6 +10,17 @@ from . import config as C
 from . import world
 
 
+def _share(s, xy, k, r=2):
+    """How full the land within r tiles of xy is of resource k, against what it can hold."""
+    have = cap = 0.0
+    for y in range(xy[1] - r, xy[1] + r + 1):
+        for x in range(xy[0] - r, xy[0] + r + 1):
+            if 0 <= x < C.MAP_W and 0 <= y < C.MAP_H:
+                have += s["map"]["res"][y][x].get(k, 0)
+                cap += world.TERRAIN[world.terrain_at(s, x, y)].get(k, 0)
+    return have / cap if cap else 0.0
+
+
 def _records(run_dir):
     for path in sorted(glob.glob(os.path.join(run_dir, "chronicle", "turn_*.json"))):
         with open(path) as fh:
@@ -63,7 +74,13 @@ def report(run_dir):
             "deaths": sum(l.startswith("DEATH") for l in log),
             "births": sum(l.startswith("BIRTH") for l in log),
             "fire": sum(l.startswith("FIRE") for l in log),
-            "herd sick": sum(l.startswith("herd sickness") for l in log),
+            "herd sick": sum(int(l.split(": ")[1].split()[0]) for l in log if l.startswith("herd sickness")),
+            "herd hungry": sum(int(l.split(": ")[1].split()[0]) for l in log if l.startswith("herd hunger")),
+            "herd killed": sum(int(l.split(": ")[1].split()[0]) for l in log if l.startswith("herd predators")),
+            "herd strayed": sum(int(l.split(": ")[1].split()[0]) for l in log if l.startswith("herd strayed")),
+            "herd born": sum(int(l.split(": ")[1].split()[0]) for l in log if l.startswith("herd born")),
+            "crops eaten": sum(l.startswith("crop eaten") for l in log),
+            "beasts on people": sum(l.startswith("PREDATOR") for l in log),
             "drew water": sum(" drew " in l for l in log),
             "waste moved": sum(" picked up " in l for l in log),
             "dumped": sum(" dumped " in l for l in log),
@@ -87,10 +104,12 @@ def report(run_dir):
         blds = Counter(b["kind"] + ("" if b["standing"] else " (ruin)") + (" (dry)" if b.get("dry") else "")
                        for b in s["structures"].values() if b["settlement"] == st["id"])
         w = world.waste_at(s, *st["xy"])
-        stores = {k: round(v, 1) for k, v in st["stores"].items() if v and k in ("food", "seed", "wood", "water", "bucket", "waterskin")}
+        stores = {k: round(v, 1) for k, v in st["stores"].items() if v and k in ("food", "seed", "wood", "grass", "water", "bucket", "waterskin")}
         out.append(f"- {st['id']} ({st['faction']}) '{st.get('name') or ''}' at {st['xy']} on "
                    f"{world.terrain_at(s, *st['xy'])}, founded season {st['founded'] + 1}: {here} here; water beside: "
-                   f"{', '.join(srcs) or 'none'}; buildings {dict(blds)}; stores {stores}; herds {st.get('herds') or {}}; "
+                   f"{', '.join(srcs) or 'none'}; buildings {dict(blds)}; stores {stores}; herds {st.get('herds') or {}}"
+                   + (f" (wildness {st.get('wild')})" if st.get("herds") else "")
+                   + f"; grass within 2 tiles {_share(s, st['xy'], 'grass'):.0%}, wild food {_share(s, st['xy'], 'food'):.0%}; "
                    f"waste on its tile {w['fresh']:g} fresh, {w['rotted']:g} rotted")
 
     out += ["", "## Land and water"]
@@ -111,10 +130,10 @@ def report(run_dir):
     if fields:
         out.append("Fields growing: " + ", ".join(f"[{k}] soil {world.soil(s, *f['xy']):.2f}" for k, f in fields.items()))
     res = s["map"]["res"]
-    for k in ("food", "fish", "game"):
+    for k in ("food", "fish", "game", "grass", "predators"):
         have = sum(r.get(k, 0) for row in res for r in row)
         cap = sum(world.TERRAIN[world.terrain_at(s, x, y)][k] for y in range(C.MAP_H) for x in range(C.MAP_W))
-        out.append(f"Wild {k} on the map: {have / cap:.0%} of what the land can hold" if cap else "")
+        out.append(f"{'Wild ' if k in ('food', 'fish', 'game') else ''}{k.capitalize() if k in ('grass', 'predators') else k} on the map: {have / cap:.0%} of what the land can hold" if cap else "")
 
     out += ["", "## The chance agent's last acts"]
     acts = [(rec["turn"] + 1, rec["event"]) for rec in _records(run_dir) if rec.get("event")]

@@ -136,6 +136,9 @@ if (!D) { $('sub').textContent = 'No data found. Run: python3 run.py viewer NAME
 else {
 let F, L, P, groups, liveNote = '';
 const firstName = id => (P[id] && P[id].name) || id;
+// a published copy may carry only the latest seasons: frame k is season first+k, and logs[k] led to it
+const sn = k => (D.first || 0) + k;
+const logAt = k => D.first == null ? (k > 0 ? L[k-1] : null) : (L[k] || null);
 let i = 0, timer = null, sel = null;
 
 function setData(d) {
@@ -148,7 +151,7 @@ function setData(d) {
   drawSub();
 }
 function drawSub() {
-  $('sub').textContent = `World “${D.name}” · seed ${D.seed} · ${L.length} season${L.length === 1 ? '' : 's'} played${liveNote}`;
+  $('sub').textContent = `World “${D.name}” · seed ${D.seed} · ${D.played ?? L.length} season${(D.played ?? L.length) === 1 ? '' : 's'} played${D.first ? ` · this copy carries the last ${F.length - 1} seasons on the map and the last ${L.filter(Boolean).length} season logs` : ''}${liveNote}`;
 }
 setData(D);
 i = F.length - 1;
@@ -185,7 +188,7 @@ function drawMap() {
       out += `<circle cx="${cx}" cy="${cy}" r="1.3" fill="${p[8] ? 'none' : gc(p[2])}" stroke="${p[8] ? gc(p[2]) : '#fff'}" stroke-width=".5"><title>${esc(p[1] || p[0])} (group ${esc(p[2])}, ${p[7]}, health ${p[5]})</title></circle>`;
     });
   }
-  const ev = i > 0 && L[i-1] && L[i-1].event;
+  const lg = logAt(i), ev = lg && lg.event;
   if (ev && ev.x != null && !ev.everywhere)
     out += `<circle cx="${ev.x*S+5}" cy="${ev.y*S+5}" r="${(Math.max(ev.radius||1,0.6))*S+5}" fill="none" stroke="#e0452b" stroke-width="1.5" stroke-dasharray="3 2"/>`;
   if (sel) out += `<rect x="${sel[0]*S}" y="${sel[1]*S}" width="${S}" height="${S}" fill="none" stroke="#fff" stroke-width="1.2"/>`;
@@ -193,10 +196,10 @@ function drawMap() {
 }
 
 function drawPanel() {
-  const f = F[i], log = i > 0 ? L[i-1] : null;
+  const f = F[i], log = logAt(i);
   $('slider').value = i;
-  $('when').textContent = i === 0 ? 'The first morning' : `After season ${i}: ${seasonName(i - 1)}`;
-  $('weather').textContent = log ? log.weather : 'They have just woken, with no memory of anything before.';
+  $('when').textContent = sn(i) === 0 ? 'The first morning' : `After season ${sn(i)}: ${seasonName(sn(i) - 1)}`;
+  $('weather').textContent = log ? log.weather : sn(i) === 0 ? 'They have just woken, with no memory of anything before.' : '';
   const ev = log && log.event;
   $('event').innerHTML = ev ? `<div class="event"><b>${esc(ev.kind || 'Event')}.</b> ${esc(ev.description)}</div>` : '';
   $('groups').innerHTML = groups.map(g => {
@@ -237,15 +240,16 @@ function actStr(a) {
 }
 
 function drawLog() {
-  const log = i > 0 ? L[i-1] : null;
+  const log = logAt(i);
   if (!log) {
     $('logtitle').textContent = 'Season log';
     $('rulings').innerHTML = '';
     $('enc').innerHTML = '';
-    $('logcards').innerHTML = '<p class="empty">Nothing has happened yet. Move forward a season.</p>';
+    $('logcards').innerHTML = sn(i) === 0 ? '<p class="empty">Nothing has happened yet. Move forward a season.</p>'
+      : '<p class="empty">This copy carries the season log only for the latest seasons. The full log is in the viewer on the machine running the world.</p>';
     return;
   }
-  $('logtitle').textContent = `Season ${i}: ${seasonName(log.turn)}`;
+  $('logtitle').textContent = `Season ${sn(i)}: ${seasonName(log.turn)}`;
   $('rulings').innerHTML = log.rulings.length ? '<h3>Narrator</h3><ul>' + log.rulings.map(r => `<li><b>${esc(r.ref)}</b>: ${esc(r.outcome)}</li>`).join('') + '</ul>' : '';
   $('logcards').innerHTML = Object.entries(log.groups).map(([g, d]) => {
     const says = d.orders.flatMap(o => o.say.map(s => `<p class="say"><b>${esc(firstName(o.person))}</b>${s.to && s.to !== 'all' ? ' to ' + esc(firstName(s.to)) : ''}: “${esc(s.words)}”</p>`)).join('');
@@ -277,7 +281,7 @@ function drawPeople() {
 
 function drawChart() {
   const svg = $('chart'), w = svg.clientWidth || 600, h = 280, pad = 34;
-  const pop = [Object.fromEntries(groups.map(g => [g, F[0].people.filter(p => p[2] === g).length]))].concat(D.population);
+  const pop = [D.start_population || Object.fromEntries(groups.map(g => [g, F[0].people.filter(p => p[2] === g).length]))].concat(D.population);
   const max = Math.max(5, ...pop.flatMap(p => Object.values(p)));
   const X = k => pad + (w - pad * 2) * (pop.length > 1 ? k / (pop.length - 1) : 0);
   const Y = v => h - pad - (h - pad * 2) * v / max;
@@ -321,8 +325,8 @@ const ro = new ResizeObserver(drawChart); ro.observe($('chart'));
 
 show(i); drawWritings(); drawPeople(); drawChart();
 
-// live: when served over http (python3 run.py live NAME), pick up each new season as it lands
-if (location.protocol.startsWith('http')) {
+// live: when served from this machine (python3 run.py live NAME), pick up each new season as it lands
+if (location.protocol.startsWith('http') && ['localhost', '127.0.0.1'].includes(location.hostname)) {
   const poll = async () => {
     try {
       const r = await fetch('data.json', {cache: 'no-store'});

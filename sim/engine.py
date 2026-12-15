@@ -6,12 +6,14 @@ A turn (one season) is resolved in phases:
   3. (encounter talk and narrator rulings are applied by run.py via apply_* helpers)
   4. upkeep()            - eating, winter, sickness, births, deaths, harvest, regrowth
 """
+import math
 import random
 
 from . import config as C
+from . import herds as H
 from . import world
 
-RESOURCES = ("food", "seed", "wood", "stone", "sheets", "hide")   # put into the stores when people come home
+RESOURCES = ("food", "seed", "wood", "stone", "sheets", "hide", "grass")   # put into the stores when people come home
 WASTES = ("waste", "rotted waste")
 ITEMS = RESOURCES + ("edge", "water", "waterskin", "bucket") + WASTES
 OLD_ITEMS = {"tool": "edge", "weapon": "edge"}   # merged 2026-12-14: one hafted edge, used however people choose
@@ -94,7 +96,7 @@ def led(p):
 
 
 def capacity(p):
-    return round(C.CARRY_CAPACITY * age_factor(p) + C.PACK_LOAD * led(p), 1)
+    return round(C.CARRY_CAPACITY * age_factor(p) + H.pack_load(p.get("animals")), 1)
 
 
 def vessel_room(inv):
@@ -226,12 +228,15 @@ def new_state(seed):
             "writings": [], "objects": [], "herds": {},
         }
         state["factions"][fid] = new_faction(fid)
-        sexes = ["f", "m"] + [rng.choice("fm") for _ in range(rng.randint(*C.START_PEOPLE) - 2)]
-        rng.shuffle(sexes)
-        for sex in sexes:
+        n = rng.randint(*C.START_PEOPLE)
+        kids = rng.randint(*C.START_CHILDREN)
+        folk = [(sex, rng.randint(17, 32)) for sex in "fm" * C.START_YOUNG]
+        folk += [(rng.choice("fm"), rng.randint(17, 45)) for _ in range(n - kids - len(folk))]
+        folk += [(rng.choice("fm"), rng.randint(3, 14)) for _ in range(kids)]
+        rng.shuffle(folk)
+        for sex, age in folk:
             pid = new_id(state, "p")
-            state["people"][pid] = new_person(pid, None, sex, rng.randint(18, 40) * C.YEAR + rng.randint(0, 3),
-                                              fid, sid, [x, y])
+            state["people"][pid] = new_person(pid, None, sex, age * C.YEAR + rng.randint(0, 3), fid, sid, [x, y])
     state["weather"] = world.roll_weather(random.Random(f"{seed}-weather-0"), season_of(0))
     update_perception(state)
     return state
@@ -272,6 +277,16 @@ def normalize(state):
     if "foul_in" not in state:   # saved before foulness was carried down the whole river in one season
         state["foul_in"] = world.foul_inputs_from(state)
     state["map"].setdefault("springs", [])
+    for y, row in enumerate(state["map"]["res"]):   # saved before grass and predators were on the land: both start full
+        for x, r in enumerate(row):
+            caps = world.TERRAIN[world.terrain_at(state, x, y)]
+            for k in ("grass", "predators"):
+                r.setdefault(k, caps.get(k, 0))
+    for s in state["settlements"].values():   # herds kept before wildness was counted were tame
+        s.setdefault("herds", {})
+        s.setdefault("wild", {})
+        for sp in s["herds"]:
+            s["wild"].setdefault(sp, 0.0)
     for f in state["factions"].values():
         f.setdefault("names_for", {})
     # tiles hold no more than the land can now hold (wild food, fish and game were scaled down on 2026-12-14)
@@ -281,6 +296,14 @@ def normalize(state):
             for k in world.RESOURCE_KEYS:
                 if k in r and r[k] > caps.get(k, 0):
                     r[k] = caps.get(k, 0)
+                # saved while a tile could be overdrawn (fixed 2026-12-14): an overdrawn tile is bare ground
+                if k in r and not (math.isfinite(r[k]) and r[k] >= 0):
+                    r[k] = 0.0
+    if "cleared" not in state["map"]:   # saved before cleared forest could grow back: find it from the first map
+        first, _ = world.generate(state["seed"])
+        state["map"]["cleared"] = {f"{x},{y}": 0 for y, row in enumerate(state["map"]["terrain"])
+                                   for x, tn in enumerate(row)
+                                   if tn == "plains" and first["terrain"][y][x] == "forest"}
     _FACTIONS.clear()
     _FACTIONS.update(state["factions"])
 
@@ -322,6 +345,7 @@ class Turn:
         self.visited = {}         # person id -> tiles walked through this season (they can drink along the way)
         self.worked = {}          # person id -> tiles they farmed this season
         self.heavy = {}
+        self.tended = {}   # settlement id -> people who tended its herds this season
 
     def tell(self, fid, msg):
         if fid in self.inbox:
@@ -364,7 +388,11 @@ def apply_orders(state, t, orders_by_faction):
                     t.tell(fid, f"{label(p)} {why} and could not act.")
                 plans[p["id"]] = {"actions": [], "say": o.get("say") or []}
                 continue
-            plans[p["id"]] = {"actions": (o.get("actions") or [])[:C.ACTIONS_PER_PERSON],
+            acts = [a for a in (o.get("actions") or []) if isinstance(a, dict)]
+            # lying together does not use up one of a person's actions (2026-12-14): it happens after them,
+            # where the two end up, like speech. At most one a season.
+            plans[p["id"]] = {"actions": [a for a in acts if a.get("verb") != "child"][:C.ACTIONS_PER_PERSON],
+                              "child": [a for a in acts if a.get("verb") == "child"][:1],
                               "say": o.get("say") or []}
     for slot in range(C.ACTIONS_PER_PERSON):
         batch = [(pid, pl["actions"][slot]) for pid, pl in plans.items() if len(pl["actions"]) > slot]
@@ -387,6 +415,16 @@ def apply_orders(state, t, orders_by_faction):
                 fn(state, t, p, a)
             except (KeyError, TypeError, ValueError) as e:
                 t.tell(p["faction"], f"{label(p)} could not {verb}: bad instructions ({e}).")
+    batch = [(pid, pl["child"][0]) for pid, pl in plans.items() if pl.get("child")]
+    t.rng.shuffle(batch)
+    for pid, a in batch:
+        p = state["people"][pid]
+        if not can_act(p):
+            continue
+        try:
+            do_child(state, t, p, a)
+        except (KeyError, TypeError, ValueError) as e:
+            t.tell(p["faction"], f"{label(p)} could not lie with anyone: bad instructions ({e}).")
     return plans
 
 
@@ -502,7 +540,8 @@ def wear(state, t, p, item, why):
 
 def _yield(t, base_lo, base_hi, avail, mult):
     amt = t.rng.uniform(base_lo, base_hi) * mult
-    return round(max(0.0, min(avail, amt)), 1)
+    # rounded to tenths, never up past what the tile holds: a tile can be emptied but not overdrawn
+    return max(0.0, min(round(amt, 1), math.floor(max(0.0, avail) * 10 + 1e-6) / 10))
 
 
 def do_gather(state, t, p, a):
@@ -511,8 +550,8 @@ def do_gather(state, t, p, a):
         return gather_water(state, t, p)
     if item in WASTES:
         return gather_waste(state, t, p, a, item)
-    if item not in ("food", "wood", "stone"):
-        t.tell(p["faction"], f"{label(p)} can only gather food, wood, stone, water, waste or rotted waste.")
+    if item not in ("food", "wood", "stone", "grass"):
+        t.tell(p["faction"], f"{label(p)} can only gather food, wood, stone, grass, water, waste or rotted waste.")
         return
     if a.get("x") is None or a.get("y") is None:
         # no tile named: work the richest tile within reach
@@ -528,10 +567,15 @@ def do_gather(state, t, p, a):
     if res[item] <= 0.05:
         t.tell(p["faction"], f"{label(p)} found no {item} left to gather at {[x, y]}.")
         return
+    if item == "grass" and season_of(state["turn"]) == "winter":
+        t.tell(p["faction"], f"{label(p)} found no grass worth cutting at {[x, y]}: what stands is dead and under snow.")
+        return
     mult = (1.5 if has(p, "edge") else 1.0) * vigor(p)
-    lo, hi = {"food": C.GATHER_FOOD, "wood": (3, 5), "stone": (2, 4)}[item]
+    lo, hi = {"food": C.GATHER_FOOD, "wood": (3, 5), "stone": (2, 4), "grass": C.GATHER_GRASS}[item]
     if item == "food":
         mult *= world.SEASON_FOOD_MULT[season_of(state["turn"])] * state["weather"]["mult"]
+    if item == "grass":   # cut grass dries well only in dry weather
+        mult *= min(1.0, state["weather"]["mult"])
     got = _yield(t, lo, hi, res[item], mult)
     full = got > room_for(p, item)
     got = round(min(got, room_for(p, item)), 1)
@@ -619,10 +663,9 @@ def do_lead(state, t, p, a):
     if led(p) >= C.PACK_MAX:
         t.tell(p["faction"], f"{label(p)} cannot lead more than {C.PACK_MAX} animals.")
         return
-    herds[sp] -= n
-    if not herds[sp]:
-        del herds[sp]
-    p.setdefault("animals", {})[sp] = p["animals"].get(sp, 0) + n
+    w = H.wildness(s, sp)
+    H.remove_animals(s, "herds", sp, n)
+    H.add_animals(p, "animals", sp, n, w)
     t.tell(p["faction"], f"{label(p)} is leading {n} {sp} (load now {load(p):g} of {capacity(p):g}).")
     t.log(f"{p['id']} leads {n} {sp}")
 
@@ -638,13 +681,16 @@ def do_hunt(state, t, p, a):
     game = r.get("game", 0)
     skill = vigor(p) * (1.5 if has(p, "edge") else 1.0)
     expected = C.HUNT_KILLS * skill
-    killed = int(min(game, expected * t.rng.uniform(0.5, 1.5) + t.rng.random()))
+    tries = int(expected * t.rng.uniform(0.5, 1.5) + t.rng.random())
+    killed = min(tries, int(game))
+    if killed < tries and game > killed and t.rng.random() < game - killed:   # the last few can be hunted out too
+        killed += 1
     wear(state, t, p, "edge", "hunting")
     if killed <= 0:
         t.tell(p["faction"], f"{label(p)} hunted around {[x, y]} but caught nothing"
                              + (" (game there is scarce)." if game < 1 else "."))
         return
-    r["game"] = round(game - killed, 2)
+    r["game"] = round(max(0.0, game - killed), 2)
     hides = min(killed, int(room_for(p, "hide")))
     p["inv"]["hide"] = p["inv"].get("hide", 0) + hides
     meat = round(min(killed * C.FOOD_PER_ANIMAL, room_for(p, "food")), 1)
@@ -656,6 +702,16 @@ def do_hunt(state, t, p, a):
     t.log(f"{p['id']} hunted {killed} at {[x, y]} (game left {r['game']})")
 
 
+def do_tend(state, t, p, a):
+    s = own_settlement_here(state, p)
+    if not s or not any((s.get("herds") or {}).values()):
+        t.tell(p["faction"], f"{label(p)} has no herds here to tend.")
+        return
+    t.tended[s["id"]] = t.tended.get(s["id"], 0) + 1
+    t.tell(p["faction"], f"{label(p)} tended the herds at {sname(s)}.")
+    t.log(f"{p['id']} tended the herds at {s['id']}")
+
+
 def do_butcher(state, t, p, a):
     s = own_settlement_here(state, p)
     kind = a.get("item")
@@ -663,10 +719,12 @@ def do_butcher(state, t, p, a):
         t.tell(p["faction"], f"{label(p)} has no {kind} here to slaughter.")
         return
     n = max(1, min(int(a.get("qty") or 1), int(s["herds"][kind])))
-    s["herds"][kind] -= n
-    s["stores"]["food"] = round(s["stores"]["food"] + n * C.FOOD_PER_ANIMAL, 2)
-    s["stores"]["hide"] = s["stores"].get("hide", 0) + n
-    t.tell(p["faction"], f"{label(p)} slaughtered {n} {kind}: {n * C.FOOD_PER_ANIMAL} food and {n} hides went into the stores.")
+    k = H.kind(kind)
+    H.remove_animals(s, "herds", kind, n)
+    s["stores"]["food"] = round(s["stores"]["food"] + n * k["meat"], 2)
+    s["stores"]["hide"] = s["stores"].get("hide", 0) + n * k["hide"]
+    t.tell(p["faction"], f"{label(p)} slaughtered {n} {kind}: {n * k['meat']:g} food and {n * k['hide']} "
+                         f"hide{'' if n * k['hide'] == 1 else 's'} went into the stores.")
     t.log(f"{p['id']} butchered {n} {kind} at {s['id']}")
 
 
@@ -1065,6 +1123,9 @@ def do_child(state, t, p, a):
     if mother["age"] > C.FERTILE_MAX_AGE or mother["pregnant"]:
         return
     chance = C.CONCEIVE_CHANCE * (mother["health"] / 100) * (C.EARLY_FERTILITY if mother["age"] < C.ADULT_AGE else 1)
+    babies = nursing(state, mother)
+    if babies:   # a nursing mother seldom conceives, least of all while her baby is small
+        chance *= C.NURSING_FERTILITY.get(min(b["age"] for b in babies) // C.YEAR, 1.0)
     if t.rng.random() < chance:
         mother["pregnant"] = C.PREGNANCY_TURNS
         mother["father_of_child"] = father["id"]   # hidden ground truth, for the record and the viewer only
@@ -1128,7 +1189,7 @@ HANDLERS = {
     "move": do_move, "gather": do_gather, "fish": do_fish, "farm": do_farm, "build": do_build,
     "craft": do_craft, "write": do_write, "copy": do_copy, "give": do_give, "take": do_take,
     "strike": do_strike, "restrain": do_restrain, "release": do_release, "care": do_care,
-    "rest": do_rest, "child": do_child, "found": do_found, "repair": do_repair, "hunt": do_hunt, "butcher": do_butcher,
+    "rest": do_rest, "child": do_child, "found": do_found, "repair": do_repair, "hunt": do_hunt, "butcher": do_butcher, "tend": do_tend,
     "dump": do_dump, "lead": do_lead, "other": do_other,
 }
 VERBS = list(HANDLERS)
@@ -1216,6 +1277,7 @@ def apply_effects(state, t, effects, source):
                 bid = new_id(state, "b")
                 state["structures"][bid] = {"id": bid, "faction": e.get("faction"), "settlement": s["id"] if s else None,
                                             "xy": xy, "kind": e.get("kind") or "other", "name": e.get("name") or "",
+                                            "material": e.get("material") if e.get("material") in ("wood", "stone") else "wood",
                                             "description": e.get("description") or "", "builder": None,
                                             "built": state["turn"], "standing": True}
             elif kind == "destroy":
@@ -1233,14 +1295,32 @@ def apply_effects(state, t, effects, source):
                 key = f"{int(e['x'])},{int(e['y'])}"
                 state.setdefault("soil", {})[key] = round(max(0.1, world.soil(state, int(e["x"]), int(e["y"]))
                                                              + float(e.get("delta", 0))), 2)
+            elif kind == "tend":
+                st = state["settlements"].get(e.get("settlement"))
+                if st:
+                    t.tended[st["id"]] = max(0, t.tended.get(st["id"], 0) + int(round(float(e.get("delta", 1)))))
             elif kind == "herd":
                 st = state["settlements"].get(e.get("settlement"))
                 sp = str(e.get("species") or "").strip().lower()
                 if st and sp:
-                    h = st.setdefault("herds", {})
-                    h[sp] = max(0, int(round(h.get(sp, 0) + float(e.get("delta", 0)))))
-                    if not h[sp]:
-                        del h[sp]
+                    d = int(round(float(e.get("delta", 0))))
+                    src = state["settlements"].get(e.get("from"))
+                    if d < 0:
+                        H.remove_animals(st, "herds", sp, -d)
+                    elif d > 0 and src:   # handed over from another settlement's herd, as tame as they were
+                        d = min(d, (src.get("herds") or {}).get(sp, 0))
+                        w = H.wildness(src, sp)
+                        H.remove_animals(src, "herds", sp, d)
+                        H.add_animals(st, "herds", sp, d, w)
+                    elif d > 0 and e.get("x") is not None and e.get("y") is not None:   # caught from the wild there
+                        r = state["map"]["res"][int(e["y"])][int(e["x"])]
+                        d = min(d, int(r.get("game", 0)))
+                        r["game"] = round(r.get("game", 0) - d, 2)
+                        H.add_animals(st, "herds", sp, d, 1.0)
+                        if d < int(round(float(e.get("delta", 0)))):
+                            t.log(f"herd effect: only {d} {sp} could be taken from the game at {[e['x'], e['y']]}")
+                    elif d > 0:   # from nowhere named: wild animals
+                        H.add_animals(st, "herds", sp, d, 1.0)
             elif kind == "feature":
                 fs = state.setdefault("features", {})
                 fid = e.get("id") if e.get("id") in fs else new_id(state, "f")
@@ -1311,10 +1391,13 @@ def kill(state, t, p, cause):
             elif s and k != "water":
                 s["stores"][k] = round(s["stores"].get(k, 0) + p["inv"][k], 2)
             p["inv"][k] = 0
-    if s:
-        for sp, n in (p.get("animals") or {}).items():
-            s.setdefault("herds", {})[sp] = s["herds"].get(sp, 0) + n
-    p["animals"] = {}
+    for sp, n in (p.get("animals") or {}).items():
+        if s:
+            H.add_animals(s, "herds", sp, n, H.wildness(p, sp))
+        else:   # with no one to lead them, they go feral where they are
+            r = state["map"]["res"][p["xy"][1]][p["xy"][0]]
+            r["game"] = round(r.get("game", 0) + n * min(1.0, H.kind(sp)["feed"]), 2)
+    p["animals"], p["wild"] = {}, {}
     for wid in p["writings"]:   # writings left where they fell, for anyone to find
         state["writings"][wid]["at"] = {"tile": list(p["xy"])}
     p["writings"] = []
@@ -1378,8 +1461,8 @@ def upkeep(state, t):
                     s["stores"][k] = round(s["stores"].get(k, 0) + put, 2)
                     p["inv"][k] = round(p["inv"][k] - put, 2)
             for sp, n in (p.get("animals") or {}).items():
-                s.setdefault("herds", {})[sp] = s["herds"].get(sp, 0) + n
-            p["animals"] = {}
+                H.add_animals(s, "herds", sp, n, H.wildness(p, sp))
+            p["animals"], p["wild"] = {}, {}
 
     # water held without vessels to hold it runs out onto the ground
     for h, inv in [(p, p["inv"]) for p in alive_people(state)] + [(s, s["stores"]) for s in state["settlements"].values()]:
@@ -1487,81 +1570,18 @@ def upkeep(state, t):
             t.tell(fid, "The winter froze the rivers, lakes and marshes, and any water held in vessels: "
                         "it could be drunk only once thawed.")
 
-    # animals people lead graze where they stop or eat what is carried, and drink where their people drink
+    # animals people lead graze and browse where they stop, eat what is carried, and drink where their people drink
     for p in alive_people(state):
-        for sp, n in list((p.get("animals") or {}).items()):
-            r = state["map"]["res"][p["xy"][1]][p["xy"][0]]
-            need = n * C.HERD_FOOD_PER_ANIMAL
-            bite = min(need, r["food"])
-            r["food"] = round(r["food"] - bite, 2)
-            need -= bite
-            fed = min(need, p["inv"]["food"])
-            p["inv"]["food"] = round(p["inv"]["food"] - fed, 2)
-            need -= fed
-            drink = n * C.HERD_WATER
-            if p["id"] not in drank_foul:
-                sip = min(drink, p["inv"].get("water", 0))
-                p["inv"]["water"] = round(p["inv"].get("water", 0) - sip, 2)
-                drink -= sip
-            else:
-                drink = 0
-            short = max(need / C.HERD_FOOD_PER_ANIMAL, drink / C.HERD_WATER)
-            if short > 0.01:
-                lost = min(n, max(1, int(round(short))))
-                p["animals"][sp] = n - lost
-                if not p["animals"][sp]:
-                    del p["animals"][sp]
-                t.tell(p["faction"], f"{lost} of the {sp} {label(p)} was leading died for want of "
-                                     f"{'water' if drink > 0.01 else 'food'}.")
+        if p.get("animals"):
+            H.led_animals(state, t, p, p["id"] in drank_foul, season)
 
-    # herds graze the land around their settlement, eat from stores when grazing runs short, breed when fed
+    # herds kept by a settlement: grazing and browsing, the stores, water, fields, dung, predators, straying,
+    # cold, sickness, breeding and taming (see herds.py)
     for s in [s for s in state["settlements"].values() if s.get("herds") and not s.get("abandoned")]:
-        for sp in list(s["herds"]):
-            n = s["herds"][sp]
-            if n <= 0:
-                del s["herds"][sp]
-                continue
-            if rng.random() < C.HERD_SICK_CHANCE:
-                lost = min(n, max(1, int(round(n * rng.uniform(*C.HERD_SICK_LOSS)))))
-                n -= lost
-                s["herds"][sp] = n
-                t.tell(s["faction"], f"At {sname(s)}, sickness went through the {sp}: {lost} died (now {n}).")
-                t.log(f"herd sickness at {s['id']}: {lost} {sp} died")
-                if n <= 0:
-                    del s["herds"][sp]
-                    continue
-            need = n * C.HERD_FOOD_PER_ANIMAL
-            graze_mult = world.SEASON_FOOD_MULT[season]
-            for xy in [tuple(s["xy"])] + list(world.neighbors8(*s["xy"])):
-                if need <= 0 or not world.passable(state, *xy):
-                    continue
-                r = state["map"]["res"][xy[1]][xy[0]]
-                bite = min(need, r["food"] * graze_mult)
-                r["food"] = round(r["food"] - bite, 2)
-                need -= bite
-            fed_from_stores = min(need, s["stores"]["food"])
-            s["stores"]["food"] = round(s["stores"]["food"] - fed_from_stores, 2)
-            need -= fed_from_stores
-            if not world.sources_near(state, s["xy"]):   # animals find water at any source, frozen or not
-                drink = min(n * C.HERD_WATER, s["stores"].get("water", 0))
-                s["stores"]["water"] = round(s["stores"].get("water", 0) - drink, 2)
-                dry = n * C.HERD_WATER - drink
-                if dry > 0.01:
-                    need = max(need, dry / C.HERD_WATER * C.HERD_FOOD_PER_ANIMAL)
-            if need > 0.01:
-                lost = max(1, int(round(need / C.HERD_FOOD_PER_ANIMAL)))
-                lost = min(lost, n)
-                s["herds"][sp] = n - lost
-                t.tell(s["faction"], f"At {sname(s)}, {lost} of the {sp} died for want of food or water.")
-            elif season in ("spring", "summer") and n >= 2:
-                born = int(n * C.HERD_BREED_RATE + rng.random())
-                if born:
-                    s["herds"][sp] = n + born
-                    t.tell(s["faction"], f"At {sname(s)}, the {sp} bred: {born} young (now {n + born}).")
-            if fed_from_stores > 0:
-                t.tell(s["faction"], f"At {sname(s)}, the {sp} ate {round(fed_from_stores, 1)} food from the stores (grazing was short).")
-            if not s["herds"].get(sp):
-                s["herds"].pop(sp, None)
+        H.settlement_herds(state, t, s, season, rng)
+
+    # predators sometimes attack people
+    H.predators_and_people(state, t, rng, lambda q, dmg, cause: _hurt(state, t, q, dmg, cause), label, season)
 
     # weariness: heavy work wears people down, lighter seasons and rest restore them
     for p in alive_people(state):
@@ -1591,9 +1611,9 @@ def upkeep(state, t):
             lost = ""
             if any(b["kind"] == "storage" for b in burned):
                 share = rng.uniform(*C.FIRE_STORE_LOSS)
-                for k in ("food", "wood"):
-                    s["stores"][k] = round(s["stores"][k] * (1 - share), 2)
-                lost = f" Much of the stored food and wood burned with it ({round(share * 100)}%)."
+                for k in ("food", "wood", "grass"):
+                    s["stores"][k] = round(s["stores"].get(k, 0) * (1 - share), 2)
+                lost = f" Much of the stored food, wood and cut grass burned with it ({round(share * 100)}%)."
             names = ", ".join(f"'{b['name']}' ({b['id']})" for b in burned)
             t.tell(s["faction"], f"In the winter a fire broke out at {sname(s)} and burned {names}.{lost}")
             t.log(f"FIRE at {s['id']}: {[b['id'] for b in burned]}{lost}")
@@ -1746,6 +1766,14 @@ def upkeep(state, t):
         s["stores"]["food"] = round(s["stores"]["food"] * (1 - min(1.0, rate)), 2)
     for p in alive_people(state):
         p["inv"]["food"] = round(p["inv"]["food"] * (1 - C.SPOIL_RATE), 2)
+    for s in state["settlements"].values():   # cut grass rots unless it is kept dry under a roof
+        if s["stores"].get("grass"):
+            stored = any(b["kind"] == "storage" and b["standing"] and b["settlement"] == s["id"]
+                         for b in state["structures"].values())
+            s["stores"]["grass"] = round(s["stores"]["grass"] * (1 - (C.GRASS_SPOIL_STORED if stored else C.GRASS_SPOIL)), 2)
+    for p in alive_people(state):
+        if p["inv"].get("grass"):
+            p["inv"]["grass"] = round(p["inv"]["grass"] * (1 - C.GRASS_SPOIL), 2)
     for h in [s["stores"] for s in state["settlements"].values()] + [p["inv"] for p in alive_people(state)]:
         if h.get("seed"):
             h["seed"] = round(h["seed"] * (1 - C.SEED_SPOIL_RATE), 2)
@@ -1826,11 +1854,7 @@ def upkeep(state, t):
     # which carries it downstream next season
     for p in alive_people(state):
         amt = (C.WASTE_BABY if is_baby(p) else C.WASTE_CHILD if p["age"] < C.CHILD_FOOD_AGE else C.WASTE_ADULT)
-        world.add_waste(state, *p["xy"], fresh=amt + C.WASTE_ANIMAL * led(p))
-    for s in state["settlements"].values():
-        n = sum((s.get("herds") or {}).values())
-        if n and not s.get("abandoned"):
-            world.add_waste(state, *s["xy"], fresh=C.WASTE_ANIMAL * n)
+        world.add_waste(state, *p["xy"], fresh=amt + C.WASTE_ANIMAL * H.feed_of(p.get("animals")))
     world.rot_waste(state, season)
 
     # a crowded settlement wears down the ground it stands on
@@ -1843,6 +1867,7 @@ def upkeep(state, t):
             slow[xy] = min(slow.get(xy, 1.0), max(0.3, 1 - C.CROWD_WORN_REGEN * over))
 
     world.regen(state, slow)
+    world.grow_grass(state, season, state["weather"]["mult"], slow)
 
 
 def end_turn(state, t):

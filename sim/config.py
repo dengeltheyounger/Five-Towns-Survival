@@ -12,13 +12,18 @@ SEASONS = ["spring", "summer", "autumn", "winter"]
 YEAR = 4                      # turns per year (1 turn = 1 season)
 
 # --- People ----------------------------------------------------------------
-START_PEOPLE = (4, 6)         # each town starts with a random number of people in this range (at least one woman and one man)
-START_STORES = {"food": (5, 11), "wood": (2, 6), "edge": (0, 2)}   # each town's starting stores, drawn at random
+START_PEOPLE = (8, 11)        # each town starts with a random number of people in this range (was 4-6 until 2026-12-14)
+START_CHILDREN = (1, 3)       # of them, children aged 3-14 (unrelated to anyone, like everyone who woke here)
+START_YOUNG = 2               # at least this many women and this many men aged 17-32; the other grown people are 17-45
+START_STORES = {"food": (10, 20), "wood": (4, 10), "edge": (0, 3)}   # each town's starting stores, drawn at random (scaled up with the towns)
 ADULT_AGE = 16 * YEAR         # fully grown; can have children
 NURSING_AGE = 2 * YEAR        # until then a baby is carried and nursed by its mother and cannot act
 FERTILE_MAX_AGE = 45 * YEAR
 FERTILE_MIN_AGE = {"f": 13 * YEAR, "m": 14 * YEAR}   # puberty: no conception before this
 EARLY_FERTILITY = 0.5         # conception chance for a girl under ADULT_AGE, relative to a grown woman
+# Breastfeeding holds back the next pregnancy (2026-12-14). Conception chance for a woman nursing a baby, by the
+# year of age of the youngest baby she nurses (her own or one she took up). Agents are told nothing about it.
+NURSING_FERTILITY = {0: 0.1, 1: 0.35}
 YOUNG_MOTHER_RISK = 2.0       # miscarriage chance and harm in childbirth are multiplied for mothers under ADULT_AGE
 OLD_AGE = 55 * YEAR           # death chance starts rising
 PREGNANCY_TURNS = 3
@@ -28,14 +33,15 @@ MOVE_RANGE = 5                # tiles per move action
 CHILD_MOVE_RANGE = {6: 2, 10: 3}   # under this many years: tiles per move
 CHILD_FRAILTY = 1.5           # children under 10 take this much more harm from cold and sickness
 CARRY_CAPACITY = 20           # load a grown person can carry; scales with the same age factor as strength
-WEIGHT = {"food": 1, "seed": 1, "wood": 1, "stone": 2, "sheets": 0.1, "hide": 1, "edge": 1,
+WEIGHT = {"food": 1, "seed": 1, "wood": 1, "stone": 2, "sheets": 0.1, "hide": 1, "edge": 1, "grass": 1,
           "water": 1, "waterskin": 0.5, "bucket": 1, "waste": 1, "rotted waste": 1}
 
 # --- Toil ------------------------------------------------------------------
 # weariness per season = heavy work done - FATIGUE_SUSTAINABLE (rest takes off 2 more)
 FATIGUE_SUSTAINABLE = 1.5
 HEAVY_WORK = {"gather": 1, "fish": 1, "farm": 1, "build": 1, "strike": 1, "restrain": 1,
-              "found": 1, "repair": 1, "hunt": 1, "butcher": 0.5, "craft": 0.5, "move": 0.5}
+              "found": 1, "repair": 1, "hunt": 1, "butcher": 0.5, "craft": 0.5, "move": 0.5,
+              "tend": 0.5}
 FATIGUE_MAX = 6
 FATIGUE_HARM_AT = 3           # from this weariness on, health suffers each season
 FATIGUE_DAMAGE = 5            # per point at or above FATIGUE_HARM_AT
@@ -94,16 +100,15 @@ FREEZING_WEATHER = ("harsh", "poor", "normal")   # winters cold enough to freeze
 SPRING_CHANCE = {"hills": 0.2, "forest": 0.1, "plains": 0.05}   # land tiles with a spring (springs and wells never freeze)
 DRY_HILLS = 0.5               # share of hill tiles where a well finds no water
 START_WATER_WITHIN = 1        # each town starts with open water or a spring on its tile or next to it
-PACK_LOAD = 20                # load each led animal carries
 PACK_MAX = 2                  # animals one person can lead
-HERD_WATER = 0.5              # water each kept or led animal needs a season where there is none to drink
+HERD_WATER = 0.5              # water each kept or led animal needs a season (times its feed) where there is none to drink
 
 # --- Waste -----------------------------------------------------------------
 # Agents are told only that people and animals produce waste and that it affects its surroundings.
 WASTE_ADULT = 1.0             # waste a person leaves where they are each season
 WASTE_CHILD = 0.5             # under 10
 WASTE_BABY = 0.25
-WASTE_ANIMAL = 0.25           # each kept or led animal
+WASTE_ANIMAL = 0.25           # each kept or led animal, times its feed (a cow leaves twice a sheep's)
 WASTE_ROT = 0.25              # share of fresh waste on the ground that rots down each season
 WASTE_ABSORB = 0.2            # share of rotted waste the soil takes in each season
 SOIL_PER_WASTE = 0.03         # soil strength gained per unit of rotted waste taken in
@@ -154,9 +159,118 @@ LAND_CAP_SCALE = {"food": 0.5, "fish": 0.5, "game": 0.5}   # wild food, fish and
 # --- Land and animals ------------------------------------------------------
 HERD_SICK_CHANCE = 0.04       # chance per season that sickness goes through a herd
 HERD_SICK_LOSS = (0.2, 0.6)   # share of the herd it kills
-FOOD_PER_ANIMAL = 4          # food from one hunted or slaughtered animal (plus 1 hide)
-HERD_FOOD_PER_ANIMAL = 0.25   # grazing (or stored food) each kept animal needs a season
-HERD_BREED_RATE = 0.15        # young per animal in spring and summer, when fed
+FOOD_PER_ANIMAL = 4           # food from one hunted wild animal (plus 1 hide); kept animals give their kind's meat
+# Livestock need housing and care (2026-12-14). Agents are told only that a pen shelters animals and that
+# people can tend the herds, not what happens without them.
+HERD_PER_PEN = 6              # animal units one standing pen shelters (a cow or horse is 2 units)
+HERD_PER_TENDER = 15          # animal units one person tending for a season can herd (was 8 before grazing)
+DOG_HERDING = 10              # more units a herder can handle with each dog (at most DOGS_PER_HERDER dogs each)
+DOGS_PER_HERDER = 2
+HERD_WINTER_LOSS = {"bountiful": 0.1, "good": 0.2, "normal": 0.3, "poor": 0.45, "harsh": 0.6}   # unsheltered, per winter, times the kind's cold
+HERD_UNTENDED_SICK = 2        # herd sickness chance multiplied by this when no one tends them (in step with the share untended)
+
+# --- Grazing (2026-12-14) ----------------------------------------------------
+# Agents are told only "Animals need food and water, as people do." and that grass can be gathered (cut).
+# Grass is its own tile resource, apart from people's wild food. One unit feeds one sheep for a season.
+GRASS_CAP = {"plains": 10, "river": 10, "marsh": 6, "hills": 5, "forest": 2}
+GRASS_GROW = {"spring": 0.7, "summer": 0.5, "autumn": 0.25, "winter": 0.0}   # share of the gap to full, times weather and soil
+GRASS_SHORT = 0.3             # grass cropped below this share of full regrows more slowly (down to GRASS_SHORT_GROW of normal at bare)
+GRASS_SHORT_GROW = 0.25
+GRASS_RESIDUAL = 0.1          # animals cannot crop grass below this share of full (a scythe can)
+GRASS_WINTER_WEATHERING = 0.25   # share of standing grass that withers away each winter
+WINTER_REACH = {"bountiful": 0.8, "good": 0.6, "normal": 0.4, "poor": 0.25, "harsh": 0.1}   # share of standing grass not under snow
+HERD_STORE_FOOD = 0.75        # stored food fed to an animal per unit of its feed (grain-feeding is dear)
+BROWSE_WASTE = 1.5            # wild food trampled and spoiled per unit eaten, times (1 - the kind's browse)
+BROWSE_MAX = 0.5              # share of a tile's wild food herds can take in a season
+GATHER_GRASS = (2.0, 4.0)     # grass cut per action (a hafted edge cuts half again as much)
+GRASS_SPOIL = 0.15            # cut grass kept in the open rots this share a season
+GRASS_SPOIL_STORED = 0.03     # under a storage roof
+HERD_STARVE = 0.5             # share of a herd's shortfall (in animals) that dies of it; the rest grow thin
+HERD_THIN = 0.1               # shortfall above which a herd does not breed
+HERDED_RANGE = 2              # tiles out that herders take their animals to graze and drink
+ROAM_BREED = 0.7              # animals left to roam breed this much (young lost in the open)
+# Herded animals stray at a share of their kind's roaming rate. Herders bring most strays back, fewer when they
+# have too many to watch, where the land gives cover, when the animals go hungry or thirsty, and when predators
+# scatter them. A flock that gets away from its herder is partly recovered (HERDED_FLOCK_LOSS of it is lost).
+HERDED_STRAY_SHARE = 0.2
+HERDER_STRAIN_MIN = 0.5       # rate times (this + the share of the herders' capacity in use): 0.5 to 1.5
+HERD_COVER = {"plains": 1.0, "river": 1.0, "marsh": 1.5, "hills": 1.5, "forest": 2.0}
+PREDATOR_SCATTER = 1.0        # rate times (1 + this x the predator pressure where they graze)
+HERDED_FLOCK_LOSS = (0.1, 0.5)   # share of a herded flock lost when it gets away
+ROAMING_FLOCK_LOSS = (0.3, 1.0)  # share of a roaming flock that goes off together
+HUNGRY_STRAY = 2.0            # stray chance times (1 + this x shortfall)
+DRY_HOME_STRAY = 2.0          # stray chance times this when there is no water at home
+CROP_DAMAGE = 0.04            # share of a field's crop eaten per roaming animal unit that can reach it (at most 0.6)
+# Wildness: 1 for an animal caught in the wild, 0 for a fully tame one. Young born in captivity are tamer by the
+# kind's "tame" factor; herded animals lose TAME_HANDLING of their wildness each season (for a kind whose tame is
+# 0.6; less for kinds that tame poorly, such as deer).
+TAME_HANDLING = 0.03
+WILD_STRAY = 4.0              # stray and escape chance times (1 + this x wildness)
+WILD_BREED = 0.7              # breeding times (1 - this x wildness)
+WILD_HANDLING = 1.0           # a wild animal takes (1 + this x wildness) units of a herder's care
+# Kinds of animal, matched by words in the name the narrator gives a herd. Anything unmatched is treated as sheep.
+# feed: grass (or hay) a season. units: room in a pen and a herder's care. suits: how much of the grass on that
+# terrain feeds them (and the less it suits, the more they sicken). browse: how well they live on wild food.
+# breed: young per animal in spring and in summer. roam: tiles they wander from home untended. stray, escape:
+# chance a season of straying while roaming, and of getting out of a pen. flock: they stray together. cold:
+# winter loss without shelter, times. pack: load carried when led. tame: wildness kept by each generation.
+_S = {"plains": 1.0, "river": 1.0, "marsh": 0.5, "hills": 0.9, "forest": 0.5}
+ANIMAL_KINDS = {
+    "cattle": {"words": ("cattle", "cow", "ox", "oxen", "bull", "calf", "calves", "aurochs", "bison", "buffalo", "yak", "kine", "heifer", "steer"),
+               "feed": 2, "units": 2, "suits": {"plains": 1.0, "river": 1.0, "marsh": 0.8, "hills": 0.6, "forest": 0.4},
+               "browse": 0.2, "breed": 0.1, "meat": 10, "hide": 2, "roam": 2, "stray": 0.08, "escape": 0.01,
+               "flock": True, "cold": 0.7, "pack": 30, "tame": 0.7, "grazes": True},
+    "horses": {"words": ("horse", "pony", "ponies", "donkey", "ass", "mule", "mare", "stallion", "foal", "onager"),
+               "feed": 2, "units": 2, "suits": {"plains": 1.0, "river": 0.9, "marsh": 0.5, "hills": 0.7, "forest": 0.4},
+               "browse": 0.2, "breed": 0.07, "meat": 8, "hide": 1, "roam": 3, "stray": 0.12, "escape": 0.02,
+               "flock": True, "cold": 0.5, "pack": 40, "tame": 0.7, "grazes": True},
+    "sheep": {"words": ("sheep", "ewe", "ram", "lamb", "mouflon", "mutton"),
+              "feed": 1, "units": 1, "suits": _S, "browse": 0.3, "breed": 0.15, "meat": 3, "hide": 1, "roam": 2,
+              "stray": 0.06, "escape": 0.01, "flock": True, "cold": 0.5, "pack": 10, "tame": 0.6, "grazes": True},
+    "goats": {"words": ("goat", "kid", "ibex", "billy", "nanny"),
+              "feed": 1, "units": 1, "suits": {"plains": 0.9, "river": 0.9, "marsh": 0.6, "hills": 1.0, "forest": 1.0},
+              "browse": 0.8, "breed": 0.15, "meat": 3, "hide": 1, "roam": 2, "stray": 0.10, "escape": 0.10,
+              "flock": True, "cold": 0.8, "pack": 10, "tame": 0.6, "grazes": True},
+    "pigs": {"words": ("pig", "boar", "hog", "swine", "sow", "piglet", "shoat"),
+             "feed": 1, "units": 1, "suits": {"plains": 0.3, "river": 0.4, "marsh": 0.6, "hills": 0.3, "forest": 0.5},
+             "browse": 1.0, "breed": 0.4, "meat": 4, "hide": 1, "roam": 1, "stray": 0.05, "escape": 0.02,
+             "flock": False, "cold": 1.2, "pack": 0, "tame": 0.6, "grazes": True, "eats_waste": True},
+    "deer": {"words": ("deer", "stag", "hind", "doe", "fawn", "elk", "moose", "reindeer", "caribou", "roe", "hart"),
+             "feed": 1, "units": 1, "suits": {"plains": 0.9, "river": 0.9, "marsh": 0.7, "hills": 0.9, "forest": 1.0},
+             "browse": 0.7, "breed": 0.1, "meat": 5, "hide": 1, "roam": 3, "stray": 0.2, "escape": 0.15,
+             "flock": True, "cold": 0.3, "pack": 10, "tame": 0.95, "grazes": True},
+    "fowl": {"words": ("hen", "chicken", "fowl", "duck", "goose", "geese", "bird", "grouse", "pheasant", "quail", "pigeon", "dove", "poultry", "rooster", "cock"),
+             "feed": 0.25, "units": 0.25, "suits": {"plains": 1.0, "river": 1.0, "marsh": 1.0, "hills": 0.8, "forest": 0.8},
+             "browse": 1.0, "breed": 0.5, "meat": 0.5, "hide": 0, "roam": 0, "stray": 0.03, "escape": 0.05,
+             "flock": False, "cold": 1.5, "pack": 0, "tame": 0.6, "grazes": True},
+    "dogs": {"words": ("dog", "wolf", "wolves", "pup", "hound", "fox", "jackal"),
+             "feed": 0.5, "units": 0, "suits": {}, "browse": 0.0, "breed": 0.2, "meat": 2, "hide": 1, "roam": 0,
+             "stray": 0.01, "escape": 0.01, "flock": False, "cold": 0.5, "pack": 5, "tame": 0.6, "grazes": False},
+}
+# what wild game is, by terrain (for catching, and for what feral strays become)
+WILD_GAME = {"plains": ("aurochs", "wild horses", "deer"), "forest": ("deer", "wild boar"),
+             "hills": ("wild goats", "wild sheep"), "river": ("deer", "wildfowl", "aurochs"),
+             "marsh": ("wild boar", "wildfowl")}
+
+# --- Predators (2026-12-14) ------------------------------------------------
+# A tile resource like game. They are most at home in forest and hills, follow their prey (fewer where game is
+# scarce, but those left are hungrier), and attack herds and people. Agents are told nothing about them.
+PREDATOR_CAP = {"forest": 1.0, "hills": 0.8, "marsh": 0.4, "plains": 0.3, "river": 0.2}
+PREDATOR_REGEN = 0.2
+PREDATOR_HUNGER = 2.0         # attacks times (1 + this x the share of game missing on the tile)
+PREDATOR_KILL = 0.06          # share of roaming animals taken a season at full predators (before hunger)
+FOWL_PREDATION = 0.05         # share of fowl small hunters take a season wherever they roam unshut
+PREDATOR_GUARD = {"herded": 0.25, "penned": 0.3, "roaming": 1.0}   # attacks on a herd times this
+DOG_GUARD = 0.7               # times this again for each dog per herder (at most DOGS_PER_HERDER)
+PREDATOR_PERSON = 0.02        # chance a season a person on a tile full of predators is attacked (before hunger)
+PREDATOR_ALONE = 2.0          # times this for someone with no one else on their tile
+PREDATOR_IN_SETTLEMENT = 0.2  # times this for someone in a settlement
+PREDATOR_CHILD = 2.0          # times this for a child under 10
+PREDATOR_WINTER = 1.5
+PREDATOR_DAMAGE = (15, 60)    # health lost in an attack (a hafted edge takes a third off)
+PREDATOR_NAMES = {"forest": ("wolves", "a bear"), "hills": ("wolves", "a big cat"), "plains": ("wolves",),
+                  "river": ("wolves",), "marsh": ("wolves",)}
+FOREST_RETURN = 16            # seasons cleared forest land left unworked takes to become forest again
 SOIL_WEAR_PER_WORK = 0.04     # fertility lost per unit of farming work harvested
 SOIL_FALLOW_RECOVERY = 0.15   # fertility regained by a plot left unplanted for a year
 SOIL_FLOOR = 0.2
@@ -175,6 +289,7 @@ BUILD_COSTS = {   # kind -> material -> cost. Wooden buildings need yearly upkee
     "workshop": {"wood": {"wood": 3, "stone": 2}, "stone": {"stone": 6, "wood": 1}},
     "wall": {"wood": {"wood": 5}, "stone": {"stone": 6}},
     "well": {"wood": {"wood": 3, "stone": 1}, "stone": {"stone": 4, "wood": 1}},
+    "pen": {"wood": {"wood": 2}, "stone": {"stone": 4}},
     "other": {"wood": {"wood": 3}, "stone": {"stone": 4}},
 }
 CRAFT_COSTS = {

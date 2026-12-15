@@ -112,8 +112,13 @@ def audit(run_dir, start=0, end=None):
                     if not used:
                         notes.append(f"{k} made without using materials")
                 elif k == "herd" and d > 0:
-                    gains.append(f"+{d:g} {e.get('species')} to {e.get('settlement')}")
-                    notes.append("animals granted")
+                    src = (f" caught at [{e.get('x')}, {e.get('y')}]" if e.get("x") is not None
+                           else f" from {e['from']}" if e.get("from") else " from nowhere named")
+                    gains.append(f"+{d:g} {e.get('species')} to {e.get('settlement')}{src}")
+                    notes.append("animals caught" if e.get("x") is not None else "animals handed over" if e.get("from")
+                                 else "animals granted")
+                elif k == "tile" and e.get("resource") in ("grass", "predators") and d:
+                    gains.append(f"{e.get('resource')} {d:+g} at [{e.get('x')}, {e.get('y')}]")
                 elif k == "soil" and d > 0:
                     gains.append(f"soil +{d:g} at [{e.get('x')}, {e.get('y')}]")
                 elif k == "join":
