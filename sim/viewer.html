@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Five Towns viewer</title>
+<meta name="claude:search" content="A season-by-season viewer for a simulated world where five groups of AI-run people start with nothing. Step through a tiled map of the land showing settlements, people and events, and read each group's private thoughts, speech, writings, births and deaths. Looks like an atlas page with a chronicle beneath it; a replay viewer for an agent-based society simulation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1316);--ink:light-dark(#15191c,#e6e9ec);--mute:light-dark(#5b6670,#9aa5ae);--line:light-dark(#dfe3e6,#273038);--panel:light-dark(#f2f4f5,#171d22);--acc:#e0452b;
+--A:#d7263d;--B:#6a3fb5;--C:#ef8a00;--D:#0f7f8f;--E:#e3b800;--F:#d6409f;--G:#2f9e44;--H:#1c7ed6}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Spectral,Georgia,serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,52px)}h2{font-size:28px;margin-bottom:16px}h3{font-size:20px}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:#1d2a24;color:#eef2ee}
+header p{margin:6px 0 0;color:#b9c6bd}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.chip{display:flex;align-items:center;gap:8px;background:#ffffff14;border-radius:99px;padding:6px 14px;font-size:15px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
+.stage{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:860px){.stage{grid-template-columns:minmax(0,1fr)}}
+#map{width:100%;aspect-ratio:1;display:block;border-radius:6px;background:#2f5f8f;cursor:crosshair}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button,select,input{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 14px}
+button{cursor:pointer;font-weight:600}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#slider{flex:1;min-width:160px;padding:0;accent-color:var(--acc)}
+.when{font-family:Spectral,Georgia,serif;font-size:26px;margin:16px 0 4px}
+.weather{color:var(--mute);margin:0}
+.event{border-left:4px solid var(--acc);padding:8px 12px;margin:12px 0;background:var(--panel)}
+.event b{color:var(--acc)}
+.groups{display:grid;gap:10px;margin-top:16px}
+.g{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:baseline;padding:10px 0;border-top:1px solid var(--line)}
+.g .n{font-weight:600}.g .pop{font-family:Spectral,Georgia,serif;font-size:24px}
+.g .s{grid-column:2/4;color:var(--mute);font-size:14px}
+#tile{margin-top:16px;font-size:15px}
+#tile:empty{display:none}
+#tile{background:var(--panel);padding:12px;border-radius:6px}
+nav.scroll{display:flex;gap:6px;position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:8px max(4vw,16px)}
+nav a{color:var(--ink);text-decoration:none;font-weight:600;padding:10px 12px;border-radius:6px;flex:none}
+nav a:hover{background:var(--panel)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:16px}
+.card{border:1px solid var(--line);border-radius:8px;padding:16px;background:var(--bg)}
+.card h3{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.thought{font-style:italic;color:var(--mute);margin:0 0 10px}
+.say{margin:6px 0;padding-left:10px;border-left:3px solid var(--line)}
+.acts{font-size:14px;color:var(--mute);margin:8px 0;padding-left:18px}
+details{margin-top:8px}summary{cursor:pointer;font-weight:600;min-height:32px}
+details ul{padding-left:18px;font-size:14px}
+pre.notes{white-space:pre-wrap;font:14px/1.5 Inter,system-ui,sans-serif;background:var(--panel);padding:10px;border-radius:6px}
+.wr{white-space:pre-wrap}
+.meta{color:var(--mute);font-size:14px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mute);font-weight:600}
+.dead{color:var(--acc)}
+#chart{width:100%;height:280px;display:block}
+.empty{color:var(--mute)}
+section{border-top:1px solid var(--line)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>Five Towns</h1>
+  <p id="sub">Loading the world…</p>
+  <div class="chips" id="chips"></div>
+</div></header>
+
+<div class="band"><div class="wrap stage">
+  <div>
+    <svg id="map" role="img" aria-label="Map of the land"></svg>
+  </div>
+  <div>
+    <div class="ctl">
+      <button id="prev" aria-label="Previous season">◀</button>
+      <button id="play">Play</button>
+      <button id="next" aria-label="Next season">▶</button>
+      <input id="slider" type="range" min="0" max="0" value="0" aria-label="Season">
+    </div>
+    <p class="when" id="when"></p>
+    <p class="weather" id="weather"></p>
+    <div id="event"></div>
+    <div class="groups" id="groups"></div>
+    <div id="tile"></div>
+  </div>
+</div></div>
+
+<nav class="scroll"><a href="#log">Season log</a><a href="#writings">Writings</a><a href="#people">People</a><a href="#population">Population</a></nav>
+
+<section class="band" id="log"><div class="wrap">
+  <h2 id="logtitle">Season log</h2>
+  <div id="rulings"></div>
+  <div class="cards" id="logcards"></div>
+  <div id="enc"></div>
+</div></section>
+
+<section class="band" id="writings"><div class="wrap">
+  <h2>Writings</h2>
+  <div class="filters">
+    <select id="wgroup" aria-label="Group"><option value="">All groups</option></select>
+    <input id="wsearch" type="search" placeholder="Search the writings" aria-label="Search the writings">
+  </div>
+  <div class="cards" id="wlist"></div>
+</div></section>
+
+<section class="band" id="people"><div class="wrap">
+  <h2>People</h2>
+  <div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Group</th><th>Born</th><th>Died</th><th>Parents</th></tr></thead><tbody id="ptable"></tbody></table></div>
+</div></section>
+
+<section class="band" id="population"><div class="wrap">
+  <h2>Population</h2>
+  <svg id="chart" role="img" aria-label="Population of each group over time"></svg>
+</div></section>
+
+<script src="data.js"></script>
+<script>
+{
+let D = window.WORLD;
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SEASONS = ['spring','summer','autumn','winter'];
+const TC = {p:'#c8d29a',f:'#5d8c4c',h:'#b49c6c',r:'#4b92c9',m:'#86a894',l:'#3f7fb7',M:'#8b8681',s:'#2f5f8f'};
+const TN = {p:'grassland',f:'forest',h:'hills',r:'river',m:'marsh',l:'lake',M:'mountains',s:'sea'};
+const gc = g => `var(--${g}, #888)`;
+const seasonName = t => `${SEASONS[t % 4]} of year ${Math.floor(t / 4) + 1}`;
+
+if (!D) { $('sub').textContent = 'No data found. Run: python3 run.py viewer NAME'; }
+else {
+let F, L, P, groups, liveNote = '';
+const firstName = id => (P[id] && P[id].name) || id;
+let i = 0, timer = null, sel = null;
+
+function setData(d) {
+  D = d; F = D.frames; L = D.logs; P = D.people;
+  groups = [...new Set(F.flatMap(f => f.settlements.map(s => s[2]).concat(f.people.map(p => p[2]))))].sort();
+  $('slider').max = F.length - 1;
+  const keep = $('wgroup').value;
+  $('wgroup').innerHTML = '<option value="">All groups</option>' + groups.map(g => `<option value="${esc(g)}">Group ${esc(g)}</option>`).join('');
+  $('wgroup').value = keep;
+  drawSub();
+}
+function drawSub() {
+  $('sub').textContent = `World “${D.name}” · seed ${D.seed} · ${L.length} season${L.length === 1 ? '' : 's'} played${liveNote}`;
+}
+setData(D);
+i = F.length - 1;
+
+function townNames(frame, g) {
+  return frame.settlements.filter(s => s[2] === g).map(s => s[1] || 'unnamed').join(', ');
+}
+
+function drawMap() {
+  const f = F[i], H = f.terrain.length, W = f.terrain[0].length, S = 10;
+  const svg = $('map');
+  svg.setAttribute('viewBox', `0 0 ${W * S} ${H * S}`);
+  let out = '';
+  f.terrain.forEach((row, y) => [...row].forEach((c, x) => {
+    out += `<rect x="${x*S}" y="${y*S}" width="${S}" height="${S}" fill="${TC[c]}" data-x="${x}" data-y="${y}"/>`;
+    if (c === 'f') out += `<circle cx="${x*S+3.5}" cy="${y*S+4}" r="2.2" fill="#3f6e35"/><circle cx="${x*S+7}" cy="${y*S+6.5}" r="2.2" fill="#3f6e35"/>`;
+    if (c === 'h') out += `<path d="M${x*S+1.5} ${y*S+8} Q${x*S+5} ${y*S+2} ${x*S+8.5} ${y*S+8}" fill="none" stroke="#8c7449" stroke-width="1"/>`;
+    if (c === 'M') out += `<path d="M${x*S+1} ${y*S+9} L${x*S+5} ${y*S+1.5} L${x*S+9} ${y*S+9}Z" fill="#a9a4a0" stroke="#6d6964" stroke-width=".6"/>`;
+  }));
+  for (const b of f.structures) {
+    if (!f.settlements.some(s => s[3] === b[4] && s[4] === b[5]))
+      out += `<rect x="${b[4]*S+3}" y="${b[5]*S+3}" width="4" height="4" fill="${b[7] ? gc(b[3]) : '#666'}" stroke="#111" stroke-width=".5"><title>${esc(b[1])} (${esc(b[2])})</title></rect>`;
+  }
+  for (const s of f.settlements) {
+    const x = s[3]*S, y = s[4]*S;
+    out += `<path d="M${x+1} ${y+5} L${x+5} ${y+1} L${x+9} ${y+5} L${x+9} ${y+9.2} L${x+1} ${y+9.2}Z" fill="${gc(s[2])}" stroke="#111" stroke-width=".7"><title>${esc(s[1] || 'unnamed')} (group ${esc(s[2])})</title></path>`;
+  }
+  const byTile = {};
+  for (const p of f.people) (byTile[p[3] + ',' + p[4]] ??= []).push(p);
+  for (const [k, ps] of Object.entries(byTile)) {
+    const [tx, ty] = k.split(',').map(Number);
+    ps.slice(0, 9).forEach((p, n) => {
+      const cx = tx*S + 2 + (n % 3) * 3, cy = ty*S + 2 + Math.floor(n / 3) * 3;
+      out += `<circle cx="${cx}" cy="${cy}" r="1.3" fill="${p[8] ? 'none' : gc(p[2])}" stroke="${p[8] ? gc(p[2]) : '#fff'}" stroke-width=".5"><title>${esc(p[1] || p[0])} (group ${esc(p[2])}, ${p[7]}, health ${p[5]})</title></circle>`;
+    });
+  }
+  const ev = i > 0 && L[i-1] && L[i-1].event;
+  if (ev && ev.x != null && !ev.everywhere)
+    out += `<circle cx="${ev.x*S+5}" cy="${ev.y*S+5}" r="${(Math.max(ev.radius||1,0.6))*S+5}" fill="none" stroke="#e0452b" stroke-width="1.5" stroke-dasharray="3 2"/>`;
+  if (sel) out += `<rect x="${sel[0]*S}" y="${sel[1]*S}" width="${S}" height="${S}" fill="none" stroke="#fff" stroke-width="1.2"/>`;
+  svg.innerHTML = out;
+}
+
+function drawPanel() {
+  const f = F[i], log = i > 0 ? L[i-1] : null;
+  $('slider').value = i;
+  $('when').textContent = i === 0 ? 'The first morning' : `After season ${i}: ${seasonName(i - 1)}`;
+  $('weather').textContent = log ? log.weather : 'They have just woken, with no memory of anything before.';
+  const ev = log && log.event;
+  $('event').innerHTML = ev ? `<div class="event"><b>${esc(ev.kind || 'Event')}.</b> ${esc(ev.description)}</div>` : '';
+  $('groups').innerHTML = groups.map(g => {
+    const pop = f.people.filter(p => p[2] === g).length;
+    const st = {};
+    f.settlements.filter(s => s[2] === g).forEach(s => Object.entries(s[5]).forEach(([k, v]) => st[k] = (st[k] || 0) + v));
+    const stores = Object.entries(st).map(([k, v]) => `${Math.round(v * 10) / 10} ${k}`).join(', ') || 'empty stores';
+    return `<div class="g"><span class="dot" style="background:${gc(g)}"></span><span class="n">${esc(townNames(f, g) || 'no settlement')} <span class="meta">group ${esc(g)}</span></span><span class="pop">${pop}</span><span class="s">${esc(stores)}</span></div>`;
+  }).join('');
+  $('chips').innerHTML = groups.map(g => `<span class="chip"><span class="dot" style="background:${gc(g)}"></span>${esc(townNames(F[F.length-1], g) || 'Group ' + g)} · ${F[F.length-1].people.filter(p => p[2] === g).length}</span>`).join('');
+  drawTile();
+}
+
+function drawTile() {
+  if (!sel) { $('tile').innerHTML = ''; return; }
+  const f = F[i], [x, y] = sel, c = f.terrain[y][x];
+  const s = f.settlements.find(s => s[3] === x && s[4] === y);
+  const bs = f.structures.filter(b => b[4] === x && b[5] === y);
+  const ps = f.people.filter(p => p[3] === x && p[4] === y);
+  let h = `<b>[${x}, ${y}] ${TN[c]}</b>`;
+  if (s) h += `<div>Settlement <b>${esc(s[1] || 'unnamed')}</b> (group ${esc(s[2])}). Stores: ${esc(Object.entries(s[5]).map(([k, v]) => `${Math.round(v*10)/10} ${k}`).join(', ') || 'empty')}</div>`;
+  if (bs.length) h += '<ul>' + bs.map(b => `<li>${esc(b[1])} <span class="meta">(${esc(b[2])}${b[7] ? '' : ', ruined'})</span>${b[6] ? ': ' + esc(b[6]) : ''}</li>`).join('') + '</ul>';
+  if (ps.length) h += '<div>' + ps.map(p => `<span class="dot" style="background:${gc(p[2])}"></span> ${esc(p[1] || p[0])} <span class="meta">${p[6] === 'f' ? 'woman' : 'man'} ${p[7]}, health ${p[5]}${p[8] ? ', bound' : ''}</span>`).join('<br>') + '</div>';
+  $('tile').innerHTML = h;
+}
+
+function actStr(a) {
+  const v = a.verb, bits = [];
+  if (a.item) bits.push(a.item);
+  if (a.qty != null) bits.push('×' + a.qty);
+  if (a.target) bits.push('→ ' + firstName(a.target));
+  if (a.x != null) bits.push(`[${a.x}, ${a.y}]`);
+  if (a.kind) bits.push(a.kind);
+  if (a.name) bits.push(`“${a.name}”`);
+  let s = v + (bits.length ? ' ' + bits.join(' ') : '');
+  if (a.text) s += ': ' + a.text;
+  return s;
+}
+
+function drawLog() {
+  const log = i > 0 ? L[i-1] : null;
+  if (!log) {
+    $('logtitle').textContent = 'Season log';
+    $('rulings').innerHTML = '';
+    $('enc').innerHTML = '';
+    $('logcards').innerHTML = '<p class="empty">Nothing has happened yet. Move forward a season.</p>';
+    return;
+  }
+  $('logtitle').textContent = `Season ${i}: ${seasonName(log.turn)}`;
+  $('rulings').innerHTML = log.rulings.length ? '<h3>Narrator</h3><ul>' + log.rulings.map(r => `<li><b>${esc(r.ref)}</b>: ${esc(r.outcome)}</li>`).join('') + '</ul>' : '';
+  $('logcards').innerHTML = Object.entries(log.groups).map(([g, d]) => {
+    const says = d.orders.flatMap(o => o.say.map(s => `<p class="say"><b>${esc(firstName(o.person))}</b>${s.to && s.to !== 'all' ? ' to ' + esc(firstName(s.to)) : ''}: “${esc(s.words)}”</p>`)).join('');
+    const acts = d.orders.map(o => `<li><b>${esc(firstName(o.person))}</b>: ${esc(o.actions.map(actStr).join('; ') || 'nothing')}</li>`).join('');
+    return `<div class="card"><h3><span class="dot" style="background:${gc(g)}"></span>Group ${esc(g)}</h3>
+      <p class="thought">${esc(d.thoughts)}</p>${says}<ul class="acts">${acts}</ul>
+      <details><summary>What they learned</summary><ul>${d.learned.map(m => `<li>${esc(m)}</li>`).join('')}</ul></details>
+      <details><summary>Their notes</summary><pre class="notes">${esc(d.notes)}</pre></details></div>`;
+  }).join('');
+  $('enc').innerHTML = log.encounters.length ? '<h3 style="margin-top:24px">Meetings</h3>' + log.encounters.map(e => `<p class="say"><span class="dot" style="background:${gc(e.group)}"></span> <b>${esc(firstName(e.person))}</b>${e.to && e.to !== 'all' ? ' to ' + esc(e.to) : ''}: “${esc(e.words)}”</p>`).join('') : '';
+}
+
+function drawWritings() {
+  const g = $('wgroup').value, q = $('wsearch').value.toLowerCase();
+  const ws = D.writings.filter(w => (!g || w.group === g) && (!q || w.text.toLowerCase().includes(q))).reverse();
+  $('wlist').innerHTML = ws.length ? ws.map(w => `<div class="card"><h3><span class="dot" style="background:${gc(w.group)}"></span>${esc(w.id)}</h3>
+    <p class="meta">by ${esc(firstName(w.author))}, ${esc(seasonName(w.turn))}${w.copy_of ? ', copy of ' + esc(w.copy_of) : ''}</p><p class="wr">${esc(w.text)}</p></div>`).join('')
+    : '<p class="empty">No writings yet.</p>';
+}
+
+function drawPeople() {
+  const rows = Object.entries(P).sort((a, b) => (a[1].group > b[1].group) - (a[1].group < b[1].group) || (a[1].born ?? -1) - (b[1].born ?? -1));
+  $('ptable').innerHTML = rows.map(([id, p]) => `<tr><td>${esc(p.name || 'unnamed')} <span class="meta">${esc(id)}, ${p.sex === 'f' ? 'f' : 'm'}</span></td>
+    <td><span class="dot" style="background:${gc(p.group)}"></span> ${esc(p.group)}</td>
+    <td>${p.born == null ? 'woke on the first morning' : esc(seasonName(p.born))}</td>
+    <td class="${p.died != null ? 'dead' : ''}">${p.died == null ? '' : esc(seasonName(p.died)) + ' (' + esc(p.cause) + ')'}</td>
+    <td>${[p.mother, p.father].filter(Boolean).map(x => esc(firstName(x))).join(' & ')}</td></tr>`).join('');
+}
+
+function drawChart() {
+  const svg = $('chart'), w = svg.clientWidth || 600, h = 280, pad = 34;
+  const pop = [Object.fromEntries(groups.map(g => [g, F[0].people.filter(p => p[2] === g).length]))].concat(D.population);
+  const max = Math.max(5, ...pop.flatMap(p => Object.values(p)));
+  const X = k => pad + (w - pad * 2) * (pop.length > 1 ? k / (pop.length - 1) : 0);
+  const Y = v => h - pad - (h - pad * 2) * v / max;
+  let out = `<line x1="${pad}" y1="${h-pad}" x2="${w-pad}" y2="${h-pad}" stroke="currentColor" opacity=".3"/>`;
+  for (let v = 0; v <= max; v += Math.max(1, Math.ceil(max / 4)))
+    out += `<text x="${pad-8}" y="${Y(v)+4}" text-anchor="end" font-size="13" fill="currentColor" opacity=".6">${v}</text>`;
+  out += `<text x="${pad}" y="${h-10}" font-size="13" fill="currentColor" opacity=".6">first morning</text><text x="${w-pad}" y="${h-10}" text-anchor="end" font-size="13" fill="currentColor" opacity=".6">season ${pop.length - 1}</text>`;
+  for (const g of groups) {
+    const pts = pop.map((p, k) => `${X(k)},${Y(p[g] || 0)}`).join(' ');
+    out += `<polyline points="${pts}" fill="none" stroke="${gc(g)}" stroke-width="2.5"/>`;
+    out += `<text x="${X(pop.length - 1) + 4}" y="${Y(pop[pop.length-1][g] || 0) + 4}" font-size="13" fill="${gc(g)}">${esc(g)}</text>`;
+  }
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.innerHTML = out;
+}
+
+function show(k) { i = Math.max(0, Math.min(F.length - 1, k)); drawMap(); drawPanel(); drawLog(); }
+
+$('slider').addEventListener('input', e => show(+e.target.value));
+$('prev').addEventListener('click', () => show(i - 1));
+$('next').addEventListener('click', () => show(i + 1));
+$('play').addEventListener('click', () => {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = 'Play'; return; }
+  if (i >= F.length - 1) show(0);
+  $('play').textContent = 'Pause';
+  timer = setInterval(() => { if (i >= F.length - 1) { $('play').click(); return; } show(i + 1); }, 900);
+});
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input[type=search], select')) return;
+  if (e.key === 'ArrowLeft') show(i - 1);
+  if (e.key === 'ArrowRight') show(i + 1);
+});
+$('map').addEventListener('click', e => {
+  const r = e.target.closest('rect[data-x]') || [...document.elementsFromPoint(e.clientX, e.clientY)].find(n => n.matches && n.matches('rect[data-x]'));
+  if (!r) return;
+  sel = [+r.dataset.x, +r.dataset.y]; drawMap(); drawTile();
+});
+$('wgroup').addEventListener('change', drawWritings);
+$('wsearch').addEventListener('input', drawWritings);
+const ro = new ResizeObserver(drawChart); ro.observe($('chart'));
+
+show(i); drawWritings(); drawPeople(); drawChart();
+
+// live: when served over http (python3 run.py live NAME), pick up each new season as it lands
+if (location.protocol.startsWith('http')) {
+  const poll = async () => {
+    try {
+      const r = await fetch('data.json', {cache: 'no-store'});
+      if (!r.ok) throw new Error(r.status);
+      const d = await r.json();
+      liveNote = ` · live, checked ${new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`;
+      if (d.frames.length !== F.length) {
+        const follow = i === F.length - 1;
+        setData(d);
+        if (follow) i = F.length - 1;
+        show(i); drawWritings(); drawPeople(); drawChart();
+      } else drawSub();
+    } catch (e) { liveNote = ' · live view lost contact with the run'; drawSub(); }
+  };
+  const live = setInterval(poll, 10000);
+  poll();
+}
+}
+}
+</script>
+</body>
+</html>

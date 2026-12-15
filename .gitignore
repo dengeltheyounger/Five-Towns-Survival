@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.agent_sandbox/
+backups/
+
+# Runs are local: worlds, their records and their built viewers are never committed.
+runs/
+CLAUDE.local.md
