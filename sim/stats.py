@@ -41,6 +41,10 @@ def report(run_dir):
     out.append(f"All deaths under 5 so far: {len(young_dead)} of {len(born)} born "
                f"({Counter(p['cause'] for p in young_dead).most_common()})")
     out.append(f"Mothers who died in childbirth: {sum(1 for p in dead if p['cause'] == 'childbirth')}")
+    kin = [p for p in born if p.get("inbred", 0) > 0]
+    out.append(f"Children of related parents: {len(kin)}"
+               + (f" (closest {max(p['inbred'] for p in kin):g}; died before 5: "
+                  f"{sum(1 for p in kin if not p['alive'] and p['died'] - p['born'] < 5 * C.YEAR)})" if kin else ""))
     health = sorted(p["health"] for p in alive)
     if health:
         out.append(f"Health of the living: lowest {health[0]}, median {health[len(health) // 2]}")

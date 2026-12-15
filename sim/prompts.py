@@ -148,7 +148,9 @@ def _person_line(state, p):
     if p["restrained_by"]:
         cond.append(f"bound by {E.label(state['people'][p['restrained_by']], p['faction'])}")
     if E.is_baby(p):
-        cond.append("baby, nursed and carried by their mother")
+        n = E.nurse_of(state, p)
+        cond.append("baby, nursed and carried by " + ("their mother" if not n or n["id"] == p["mother"]
+                                                       else E.label(n, p["faction"])))
     elif p["age"] < C.ADULT_AGE:
         cond.append(f"child, {E.age_factor(p):.0%} of grown strength")
     for q in E.alive_people(state):
@@ -301,7 +303,7 @@ def encounter_prompt(state, fid, tiles, transcripts):
 
 
 # ============================================================== event model ===
-EVENT_SYSTEM = """You are chance in a small land. Each season you have one action: you may make something happen in the land, or hold back. It is yours to use as you choose. Chance favours no one.
+EVENT_SYSTEM = """You are chance in a small land. In some seasons the dice wake you, and point to a place and a part of nature where you stir. You have one action: you may make something happen there, or hold back. It is yours to use as you choose. Chance favours no one.
 
 You see the land: its terrain, the season, the ordinary weather, and where people live and how many.
 
@@ -333,7 +335,7 @@ def full_map(state):
     return "\n".join(rows)
 
 
-def event_prompt(state):
+def event_prompt(state, stir):
     turn = state["turn"]
     out = [f"SEASON: {E.season_of(turn)} of year {turn // C.YEAR + 1} (season {turn + 1}).",
            f"ORDINARY WEATHER THIS SEASON: {state['weather']['text']}",
@@ -347,7 +349,9 @@ def event_prompt(state):
         out.append(f"- settlement at {s['xy']}: {pop} people, {nb} buildings")
     away = sum(1 for p in E.alive_people(state) if not E.settlement_at(state, p["xy"]))
     out.append(f"- people away from settlements: {away}")
-    out.append("\nThis season's action is yours.")
+    x, y = stir["x"], stir["y"]
+    out.append(f"\nThe dice have fallen: this season chance stirs near {[x, y]} "
+               f"({world.terrain_at(state, x, y)}), in {stir['domain']}. What happens is yours to decide.")
     return "\n".join(out)
 
 

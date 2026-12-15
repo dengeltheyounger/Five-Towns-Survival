@@ -120,7 +120,33 @@ def move_range(p):
 
 
 def frailty(p):
-    return C.CHILD_FRAILTY if C.NURSING_AGE <= p["age"] < C.CHILD_FOOD_AGE else 1.0
+    young = C.CHILD_FRAILTY if C.NURSING_AGE <= p["age"] < C.CHILD_FOOD_AGE else 1.0
+    return young * (1 + C.INBREEDING_FRAILTY * p.get("inbred", 0))
+
+
+def kinship(state, a, b, memo=None):
+    """Coefficient of kinship of two people (ids): the chance that a gene drawn from each is the same one,
+    inherited from a shared ancestor. People who woke in the land, and unknown parents, count as unrelated."""
+    memo = {} if memo is None else memo
+    if not a or not b:
+        return 0.0
+    k = (a, b) if a <= b else (b, a)
+    if k in memo:
+        return memo[k]
+    pa, pb = state["people"].get(a), state["people"].get(b)
+    if not pa or not pb:
+        v = 0.0
+    elif a == b:
+        v = 0.5 * (1 + kinship(state, pa["mother"], pa["father"], memo))
+    else:
+        if (pa["born"] if pa["born"] is not None else -1) < (pb["born"] if pb["born"] is not None else -1):
+            pa, pb = pb, pa   # go up through the younger one, who cannot be the other's ancestor
+        if pa["born"] is None:
+            v = 0.0           # both woke in the land
+        else:
+            v = 0.5 * (kinship(state, pa["mother"], pb["id"], memo) + kinship(state, pa["father"], pb["id"], memo))
+    memo[k] = v
+    return v
 
 
 def is_baby(p):
@@ -128,8 +154,13 @@ def is_baby(p):
 
 
 def nursing(state, mother):
-    """Living babies this woman is nursing."""
-    return [q for q in alive_people(state) if q["mother"] == mother["id"] and is_baby(q)]
+    """Living babies this woman is nursing: her own, and any whose mother died and whom she took up."""
+    return [q for q in alive_people(state) if (q.get("nurse") or q["mother"]) == mother["id"] and is_baby(q)]
+
+
+def nurse_of(state, baby):
+    """The woman who nurses a baby: its mother, unless another woman took it up after the mother died."""
+    return state["people"].get(baby.get("nurse") or baby["mother"])
 
 
 def age_factor(p):
@@ -217,7 +248,7 @@ def new_person(pid, name, sex, age, faction, home, xy, mother=None, father=None,
         "home": home, "xy": list(xy), "alive": True, "sick": 0, "pregnant": 0, "father_of_child": None,
         "restrained_by": None, "fatigue": 0, "inv": {k: 0 for k in ITEMS}, "writings": [], "objects": [],
         "mother": mother, "father": father, "born": born, "died": None, "cause": None,
-        "flags": {},
+        "flags": {}, "inbred": 0.0, "nurse": None,
     }
 
 
@@ -232,6 +263,10 @@ def normalize(state):
             inv.setdefault(k, 0)
     for p in state["people"].values():
         p.setdefault("animals", {})
+        p.setdefault("nurse", None)
+    for p in sorted(state["people"].values(), key=lambda q: q["born"] if q["born"] is not None else -1):
+        if "inbred" not in p:   # saved before kinship mattered
+            p["inbred"] = round(kinship(state, p["mother"], p["father"]), 4)
     state.setdefault("waste", {})
     state.setdefault("foul", {})
     if "foul_in" not in state:   # saved before foulness was carried down the whole river in one season
@@ -1301,13 +1336,25 @@ def crowd_excess(state, s):
 
 
 def nurse_or_die(state, t):
-    """A baby lives only on its mother's milk: without her, it dies."""
+    """A baby lives only on milk. If the woman nursing it dies, another woman of its group who is nursing a
+    baby of her own and is in the same place takes it up; if there is none, the baby dies."""
     for b in [b for b in alive_people(state) if is_baby(b)]:
-        m = state["people"].get(b["mother"])
-        if not m or not m["alive"]:
+        m = nurse_of(state, b)
+        if m and m["alive"]:
+            if m["xy"] != b["xy"]:
+                kill(state, t, b, "taken from their mother's milk")
+            continue
+        others = sorted((w for w in alive_people(state, b["faction"])
+                         if w["xy"] == b["xy"] and w["sex"] == "f" and nursing(state, w)),
+                        key=lambda w: (len(nursing(state, w)), -w["health"], w["id"]))
+        if others:
+            w = others[0]
+            b["nurse"] = w["id"]
+            t.tell(b["faction"], f"{label(w)} took up nursing {label(b)}, whose "
+                                 f"{'mother' if m and m['id'] == b['mother'] else 'nurse'} had died.")
+            t.log(f"{w['id']} now nurses {b['id']}")
+        else:
             kill(state, t, b, "no mother to nurse them")
-        elif m["xy"] != b["xy"]:
-            kill(state, t, b, "taken from their mother's milk")
 
 
 def upkeep(state, t):
@@ -1638,9 +1685,10 @@ def upkeep(state, t):
         yr = p["age"] // C.YEAR
         if yr not in C.CHILD_DEATH:
             continue
-        m = state["people"].get(p["mother"]) if is_baby(p) else None
+        m = nurse_of(state, p) if is_baby(p) else None
         hard = any(x and (x["id"] in hungry or x["id"] in cold or x["id"] in thirsty) for x in (p, m))
-        if rng.random() < C.CHILD_DEATH[yr] * (C.CHILD_DEATH_HARDSHIP if hard else 1):
+        if rng.random() < (C.CHILD_DEATH[yr] * (C.CHILD_DEATH_HARDSHIP if hard else 1)
+                           * (1 + C.INBREEDING_CHILD_DEATH * p.get("inbred", 0))):
             kill(state, t, p, "a sudden illness of early childhood")
 
     nurse_or_die(state, t)
@@ -1671,6 +1719,7 @@ def upkeep(state, t):
                 child = new_person(cid, None, rng.choice("fm"), 0, p["faction"], p["home"], p["xy"],
                                    mother=p["id"], father=p["father_of_child"], born=state["turn"])
                 state["people"][cid] = child
+                child["inbred"] = round(kinship(state, child["mother"], child["father"]), 4)
                 _hurt(state, t, p, int(rng.randint(5, 25) * young), "childbirth")
                 t.tell(p["faction"], f"{label(p)} gave birth to a {'girl' if child['sex'] == 'f' else 'boy'} ({cid}), "
                                      f"not yet named.")

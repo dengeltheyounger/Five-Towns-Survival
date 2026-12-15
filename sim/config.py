@@ -128,6 +128,13 @@ MATERNAL_DEATH = 0.015        # chance a mother dies giving birth (times YOUNG_M
 CHILD_DEATH = {0: 0.03, 1: 0.01, 2: 0.007, 3: 0.005, 4: 0.004}
 CHILD_DEATH_HARDSHIP = 2.0    # multiplied when the child, or the mother nursing it, went hungry or cold this season
 
+# --- Kinship ---------------------------------------------------------------
+# Agents are told nothing about it. A child's inbreeding is the kinship of its parents: 0.25 for a child of
+# siblings or of parent and child, 0.125 of half-siblings, 0.0625 of first cousins. People who woke in the land
+# are unrelated to one another.
+INBREEDING_CHILD_DEATH = 6    # early-childhood death chance multiplied by 1 + this x the child's inbreeding
+INBREEDING_FRAILTY = 2        # harm from sickness and cold multiplied by 1 + this x the child's inbreeding, for life
+
 # --- Decay -----------------------------------------------------------------
 WOOD_ROT = 0.05               # per season, in the open or carried
 WOOD_ROT_STORED = 0.02        # with a storage building
@@ -178,6 +185,20 @@ CRAFT_COSTS = {
 }
 SHEETS_PER_CRAFT = 5
 FOUND_COST = {"wood": 6, "food": 4}
+
+# --- Chance ----------------------------------------------------------------
+# The dice, not the chance agent, decide whether chance stirs in a season, and if so where and in what part of
+# nature. The chance agent decides what happens there, if anything. It is not called in quiet seasons.
+CHANCE_STIRS = 0.5            # share of seasons in which chance stirs
+CHANCE_DOMAINS = [
+    "wind and storms", "rain, drought and snow", "frost, heat and the timing of the seasons",
+    "rivers, lakes and springs", "water underground", "the sea and the coast",
+    "earth and rock: slopes, caves, tremors and sinkholes", "clay, flint, salt and other things in the ground",
+    "the soil", "fire", "trees and forest", "grasses, seeds, fruit and wild plants", "fungi, moulds and rot",
+    "insects, worms and other small creatures", "birds", "fish and other water life", "large wild animals",
+    "hunting beasts", "tame animals and herds", "sickness in people", "sickness in animals and plants",
+    "the sky: sun, moon, stars and lights in the night",
+]
 
 # --- LLM -------------------------------------------------------------------
 AGENT_MODEL = "sonnet"

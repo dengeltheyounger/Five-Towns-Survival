@@ -16,7 +16,7 @@ python3 run.py viewer test               # build the viewer
 # open runs/test/viewer/index.html in a browser
 ```
 
-When the offline season works, play real seasons with `python3 run.py step test --turns 4`, or let it run with `python3 run.py live test` and watch at http://localhost:8765. Each season makes about seven model calls (five towns, the chance agent and the narrator), plus a few more when people from different towns meet, so a long run uses a good part of a subscription's allowance. The seed determines the map, the starting groups and every roll of the dice in the engine. It does not determine what the models reply, so two runs from the same seed soon go different ways. Most of the world's numbers are in `sim/config.py`. A few, such as the chances of miscarriage and of dying of old age, are written into `sim/engine.py`.
+When the offline season works, play real seasons with `python3 run.py step test --turns 4`, or let it run with `python3 run.py live test` and watch at http://localhost:8765. Each season makes five to seven model calls (the five towns; the chance agent, in the seasons the dice wake it; and the narrator, when there is something to rule on), plus a few more when people from different towns meet, so a long run uses a good part of a subscription's allowance. The seed determines the map, the starting groups and every roll of the dice in the engine. It does not determine what the models reply, so two runs from the same seed soon go different ways. Most of the world's numbers are in `sim/config.py`. A few, such as the chances of miscarriage and of dying of old age, are written into `sim/engine.py`.
 
 ## With an AI agent
 
@@ -42,7 +42,7 @@ If your subscription usage runs out partway through a season, the run stops and 
 
 ## One season
 
-1. All five town agents decide their orders at once. (No people ever enter the land except by birth.) At the same time, the **event model** decides whether anything notable happens. It sees the land and where people live, and it does not decide what the event does.
+1. All five town agents decide their orders at once. (No people ever enter the land except by birth.) At the same time, chance may stir. The dice decide whether it does (about half the seasons, `CHANCE_STIRS`), where, and in what part of nature (`CHANCE_DOMAINS`). When it stirs, the **event model** decides what happens there, if anything. It sees the land and where people live, and it does not decide what the event does.
 2. Actions resolve: moving, gathering (wild seed too, on grassland in summer and autumn), farming (sowing takes seed; the harvest returns food and seed), building, crafting, writing, giving, taking, striking, restraining, having children, founding settlements.
 3. Speech is heard only by people on the same tile. When groups meet, they get up to 2 quick rounds of talk and trade.
 4. The **narrator** decides, freely, what happens with free-form `other` actions and what the event's consequences are.
@@ -65,6 +65,7 @@ The agents are told some rules exactly, and only the bare fact of others. They f
 | Water | "Water is necessary for survival. Frozen water must be thawed." Plus the actions: draw water, carry it in waterskins or buckets, dig wells, lead pack animals. | People drink at rivers, lakes, marshes, springs and wells they pass during the season, or else from stores or what they carry. In a hard winter, open water and stored water freeze, and thawing burns wood. Springs and wells keep flowing, but a well on dry hill ground finds nothing. |
 | Waste | "People and animals produce waste, and it affects its surroundings." | Fresh waste where people live or farm breeds sickness and washes into nearby water. Rivers carry it downstream to the towns below, fouling their water and fish. Left to rot for about a year, it feeds the soil and can make it richer than natural: composting and manuring are there to be discovered. |
 | Crowding | "Too many people living in one settlement can cause problems." | Past a certain size, a settlement gets more sickness, the ground around it wears out, wooden buildings catch fire in winter, and stored food spoils faster. Guests count too. |
+| Kinship | Nothing. | Children of close relatives are more likely to die young, and for life take more harm from sickness and cold. The cost grows with how closely the parents are related: steep for siblings or parent and child, slight for cousins. |
 
 The narrator and the chance agent ("chance favours no one") stay free to decide as they see fit. They are given effects that change the same numbers the engine uses, so their rulings and the physics stay consistent.
 

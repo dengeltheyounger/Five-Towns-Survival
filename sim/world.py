@@ -434,6 +434,15 @@ def roll_weather(rng, season):
     return {"quality": q, "mult": WEATHER[q][0], "text": WEATHER[q][1][season]}
 
 
+def roll_chance(state):
+    """The dice for chance this season: None if it stays quiet, else the place and the part of nature
+    where it stirs."""
+    rng = random.Random(f"{state['seed']}-chance-{state['turn']}")
+    if rng.random() >= C.CHANCE_STIRS:
+        return None
+    return {"x": rng.randrange(C.MAP_W), "y": rng.randrange(C.MAP_H), "domain": rng.choice(C.CHANCE_DOMAINS)}
+
+
 def roll_sky(rng):
     return rng.choice(SKY_EVENTS) if rng.random() < SKY_CHANCE else None
 

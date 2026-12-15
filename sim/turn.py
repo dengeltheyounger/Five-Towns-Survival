@@ -120,14 +120,15 @@ def play_turn(state, brain):
     t = E.Turn(state)
     living = [fid for fid, f in state["factions"].items() if f["alive"]]
     prompts = {fid: P.town_prompt(state, fid)[0] for fid in living}
-    eprompt = P.event_prompt(state)
+    stir = world.roll_chance(state)   # the dice: whether chance stirs this season, where, and in what
+    eprompt = P.event_prompt(state, stir) if stir else None
 
-    # 1. everyone decides at once; the event model decides alongside them
+    # 1. everyone decides at once; the event model, if the dice wake it, decides alongside them
     with ThreadPoolExecutor(max_workers=len(living) + 1) as ex:
         futs = {fid: ex.submit(brain.town, state, fid, prompts[fid]) for fid in living}
-        efut = ex.submit(brain.event, state, eprompt)
+        efut = ex.submit(brain.event, state, eprompt) if stir else None
         replies = {fid: f.result() for fid, f in futs.items()}
-        event = efut.result()
+        event = efut.result() if efut else {"act": False, "quiet": "the dice kept chance quiet this season"}
     event_reply = event
     if not (event.get("act") or event.get("happens")) or not (event.get("description") or "").strip():
         event = None

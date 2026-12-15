@@ -11,7 +11,7 @@ If a `CLAUDE.local.md` exists, it holds the owner's private notes on the current
 - To keep a run going after the session ends, start it detached: `setsid nohup python3 -u run.py live NAME --no-open >> runs/NAME/live.log 2>&1 < /dev/null &`. The log is appended to, so it keeps its history. `live` resumes from the last saved season.
 - To check it is running: `ps -eo pid,cmd | grep "python3 -u run.py live" | grep -v grep`. (`pgrep -af` matches its own command line, so it always looks running.)
 - To stop it, stop the whole process group: `kill -TERM -<pid>`. An interrupt can be ignored while model calls are running. Saves are atomic, so an unfinished season is simply discarded.
-- To apply a code change to a running world: the process loads the code once, so wait for the log to print the next "Season N" line (the previous season is saved by then), stop it, and start it again. Nothing is lost or replayed. `engine.normalize` brings older saves up to date when they load.
+- To apply a code change to a running world: the process loads the code once, so wait for the log to print the next "Season N" line (the previous season is saved by then), stop it, and start it again. Nothing is lost or replayed. `engine.normalize` brings older saves up to date when they load. If the change alters the chance agent's prompt, restart at a season where `world.roll_chance` says chance stirs: in a quiet season no new call replaces the reply already saved in `raw/` for that season, and `verify` reports a mismatch.
 
 ## Each session
 1. Check that the run is still going.
@@ -22,8 +22,8 @@ If a `CLAUDE.local.md` exists, it holds the owner's private notes on the current
 
 ## Changing the world's rules
 - Ask the owner before changing any prompt, mechanic or number, and ask whether they want the change applied to the running world or a fresh start.
-- Some physics is deliberately hidden. The agents are told that water is necessary and frozen water must be thawed, that waste affects its surroundings, and that crowding can cause problems, but not what the effects are or at what numbers. Keep it that way unless the owner says otherwise: finding the effects out is the experiment.
-- The narrator and the chance agent decide freely. Whenever something new becomes a number in the engine, give the narrator an effect that changes that number, so its rulings and the physics stay consistent.
+- Some physics is deliberately hidden. The agents are told that water is necessary and frozen water must be thawed, that waste affects its surroundings, and that crowding can cause problems, but not what the effects are or at what numbers. They are told nothing at all about the cost of children between close relatives. Keep it that way unless the owner says otherwise: finding the effects out is the experiment.
+- The narrator decides freely, and so does the chance agent in the seasons the dice wake it (the dice choose only whether, where and in what part of nature). Whenever something new becomes a number in the engine, give the narrator an effect that changes that number, so its rulings and the physics stay consistent.
 - Test changes offline and with direct checks on a copy of the state in memory before applying them. Never test against a live world's files.
 - Known limits of the method: one mind directs each town (there are no separate wills inside a town), every mind runs on the same model with its trained values, and writing is available from day one.
 
