@@ -1,6 +1,6 @@
 # Five Towns: Survival
 
-A turn-based world. Five groups wake with no memory in an unnamed land, and each group is run by one AI agent. When a group founds a new settlement, the same agent runs it too. No goals or values are given. Whatever the groups come to treat as right and wrong comes from what happens to them.
+A turn-based world. Five groups wake with no memory in an unnamed land, and each group is run by one AI agent. When a group founds a new settlement, the same agent runs it too. No goals or values are given, except that the people want to live and want their people to go on after them. Whatever the groups come to treat as right and wrong comes from what happens to them.
 
 ## Quick start
 

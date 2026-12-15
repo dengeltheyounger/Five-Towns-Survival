@@ -1,6 +1,6 @@
 # Five Towns: notes for Claude Code sessions
 
-This is a research experiment. Five groups, each directed by one AI agent, wake with no memory in an unnamed land and build whatever society they can. No goals or values are given: the world's physics is the only teacher. A world often runs for days, so each session picks up a run that is already going. The README explains the rules of the world. These notes cover how to look after a run.
+This is a research experiment. Five groups, each directed by one AI agent, wake with no memory in an unnamed land and build whatever society they can. No goals or values are given, except that the people want to live and want their people to go on after them: the world's physics is the only teacher. A world often runs for days, so each session picks up a run that is already going. The README explains the rules of the world. These notes cover how to look after a run.
 
 In a fresh clone there is no run yet (`runs/` does not exist). To build and run one, follow "With an AI agent" in the README. The routine below applies once a world exists.
 
